@@ -428,6 +428,9 @@ static bool hasPriorityMovement(const SkillAnimationState& animation, double pre
 	const int skill = animation.skillIndex;
 	if (stage == 3 && skill == 0 && overlaps(1.6, 0.45)) return true;
 	if (stage == 3 && skill == 2) {
+		const std::vector<SkillFrame>& frames = laevateinnSkillFrames()[2];
+		const double followThroughStart = frameStartTime(frames, 12);
+		if (overlaps(followThroughStart, frames[12].duration)) return true;
 		const double retrievalStart = laevateinnSkill3RetrievalTime();
 		const double retrievalDuration = laevateinnSkillFrames()[2].back().duration * 0.5;
 		if (overlaps(retrievalStart, retrievalDuration)) return true;
@@ -438,7 +441,8 @@ static bool hasPriorityMovement(const SkillAnimationState& animation, double pre
 }
 
 // action 프레임 진입을 공격 이벤트로 보고 타겟 접근·접촉 밀치기를 처리한다.
-static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t frameIndex, double actionTime) {
+static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t frameIndex,
+	double actionTime, double actionDuration) {
 	if (!app.enemyModel.loaded()) return;
 	const int skillIndex = animation.skillIndex;
 	const int stage = animation.swordStageAtStart;
@@ -507,6 +511,8 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 	app.enemyYaw = std::atan2(-pushDirection.x, -pushDirection.y);
 	app.enemyYawSet = true;
 	app.enemyHasBeenHit = true;
+	animation.enemyHurtActive = true;
+	animation.enemyHurtUntil = std::max(animation.enemyHurtUntil, actionTime + actionDuration);
 	const bool laevateinnSkill2NoKnockback = stage == 3 && skillIndex == 1 && frameIndex >= 6;
 	const bool delayedHighKickKnockback = stage == 3 && skillIndex == 0 && frameIndex == 1;
 	const float knockback = laevateinnSkill2NoKnockback ? 0.0f
@@ -801,7 +807,7 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 		const bool actionEntered = (actionStart <= 0.0 && previousElapsed <= 0.0 && animation.elapsed > 0.0)
 			|| (actionStart > 0.0 && previousElapsed < actionStart && animation.elapsed >= actionStart);
 		if (actionEntered && frame.duration > 0.0) {
-			resolveActionAttack(app, animation, actionIndex, actionStart);
+			resolveActionAttack(app, animation, actionIndex, actionStart, frame.duration);
 		}
 		if (animation.swordStageAtStart <= 2) {
 			const double soundEffectStart = actionStart
@@ -994,6 +1000,44 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 			&& (animation.voiceCueMask & 0x2u) == 0) {
 			animation.voiceCueMask |= 0x2u;
 			playSkillVoice(app, L"kidslash2.wav", now);
+		}
+	}
+	// 레바테인 3번의 bulls_eye 동작에서 캐릭터·적·박힌 검을 함께 3만큼 전진시킨다.
+	if (animation.swordStageAtStart == 3 && skillIndex == 2) {
+		const std::vector<SkillFrame>& frames = laevateinnSkillFrames()[2];
+		const double followThroughStart = frameStartTime(frames, 12);
+		const double followThroughDuration = frames[12].duration;
+		const double previousProgress = std::clamp(
+			(previousElapsed - followThroughStart) / followThroughDuration, 0.0, 1.0);
+		const double currentProgress = std::clamp(
+			(animation.elapsed - followThroughStart) / followThroughDuration, 0.0, 1.0);
+		const float forwardStep = 3.0f * static_cast<float>(currentProgress - previousProgress);
+		if (forwardStep > 0.0f) {
+			const glm::vec3 forward(std::sin(app.characterPose.rootYaw), 0.0f,
+				std::cos(app.characterPose.rootYaw));
+			const glm::vec3 requestedStep = forward * forwardStep;
+			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+			glm::vec3 characterNext = app.characterPose.rootPosition + requestedStep;
+			characterNext.x = std::clamp(characterNext.x, -fieldLimit, fieldLimit);
+			characterNext.z = std::clamp(characterNext.z, -fieldLimit, fieldLimit);
+			const glm::vec3 actualStep = characterNext - app.characterPose.rootPosition;
+			app.characterPose.rootPosition = characterNext;
+
+			glm::vec3 enemyNext = app.enemyPosition + actualStep;
+			enemyNext.x = std::clamp(enemyNext.x, -fieldLimit, fieldLimit);
+			enemyNext.z = std::clamp(enemyNext.z, -fieldLimit, fieldLimit);
+			const glm::vec3 enemyStep = enemyNext - app.enemyPosition;
+			app.enemyPosition = enemyNext;
+			if (animation.thrownSwordPlanted) {
+				animation.thrownSwordTarget += enemyStep;
+			}
+			else if (animation.thrownSwordVisible) {
+				animation.thrownSwordStart += enemyStep;
+				animation.thrownSwordTarget += enemyStep;
+			}
+			if (animation.enemyKnockbackMovement.active) {
+				animation.enemyKnockbackMovement.targetPosition += enemyStep;
+			}
 		}
 	}
 

@@ -73,6 +73,7 @@ int WINAPI wWinMain(HINSTANCE , HINSTANCE, PWSTR, int) {
 	app.bookshelf.load(modelRoot / L"bookshelf.obj", bookshelfTexture, glm::vec3(1.0f), 8.0f);
 	const Texture enemyTexture = assets.loadImage(L"models/vespa1.png");
 	app.enemyModel.load(modelRoot / L"Vespa.obj", enemyTexture, glm::vec3(0.78f, 0.68f, 0.55f), VESPA_MODEL_EXTENT);
+	app.enemyHurtModel.load(modelRoot / L"Vespa_hurt.obj", enemyTexture, glm::vec3(0.78f, 0.68f, 0.55f), VESPA_MODEL_EXTENT);
 	const Texture kiTexture = assets.loadImage(L"models/Kira_upper.png");
 	const Texture raTexture = assets.loadImage(L"models/Kira_lower.png");
 	app.kiModel.load(modelRoot / L"Ki.obj", kiTexture, glm::vec3(1.0f), VESPA_MODEL_EXTENT/1.5);
@@ -257,6 +258,7 @@ int WINAPI wWinMain(HINSTANCE , HINSTANCE, PWSTR, int) {
 	app.model.release();
 	app.bookshelf.release();
 	app.enemyModel.release();
+	app.enemyHurtModel.release();
 	app.kiModel.release();
 	app.raModel.release();
 	app.limbSegments.release();

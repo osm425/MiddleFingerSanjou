@@ -94,6 +94,8 @@ struct SkillAnimationState {
 	double lungeDuration = 0.0;
 	bool enemyHitPending = false;
 	bool enemyHitResolved = false;
+	bool enemyHurtActive = false;
+	double enemyHurtUntil = 0.0;
 	bool delayedEnemyKnockbackPending = false;
 	double delayedEnemyKnockbackAt = 0.0;
 	glm::vec2 delayedEnemyKnockbackDirection{ 0.0f };
@@ -149,6 +151,7 @@ struct App {
 	ObjModel model;
 	ObjModel bookshelf;
 	ObjModel enemyModel;
+	ObjModel enemyHurtModel;
 	ObjModel kiModel;
 	ObjModel raModel;
 	glm::vec3 enemyPosition{ 4.0f, FIELD_Y + VESPA_MODEL_EXTENT * 0.5f, 0.0f };

@@ -372,12 +372,16 @@ void drawMainScreen(App& app, double now) {
 		const float footClearance = std::max(0.0f, lowestFootY - FIELD_Y);
 		app.ground.drawShadow(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition,
 			pose.rootPosition, pose.rootYaw, footClearance);
-		if (app.enemyModel.loaded()) {
+		const bool showEnemyHurt = app.skillAnimation.enemyHurtActive
+			&& app.skillAnimation.elapsed < app.skillAnimation.enemyHurtUntil
+			&& app.enemyHurtModel.loaded();
+		const ObjModel& enemyToDraw = showEnemyHurt ? app.enemyHurtModel : app.enemyModel;
+		if (enemyToDraw.loaded()) {
 			glm::mat4 enemyTransform = glm::translate(glm::mat4(1.0f), app.enemyPosition);
 			if (app.enemyYawSet) {
 				enemyTransform *= glm::rotate(glm::mat4(1.0f), app.enemyYaw, glm::vec3(0.0f, 1.0f, 0.0f));
 			}
-			app.enemyModel.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, enemyTransform);
+			enemyToDraw.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, enemyTransform);
 		}
 		if (skillAnimationActive(app) && app.skillAnimation.swordStageAtStart == 3
 			&& app.skillAnimation.skillIndex == 5 && app.kiModel.loaded() && app.raModel.loaded()) {
