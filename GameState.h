@@ -151,7 +151,8 @@ struct App {
 	ObjModel enemyHurtModel;
 	ObjModel kiModel;
 	ObjModel raModel;
-	glm::vec3 enemyPosition{ 4.0f, FIELD_Y + VESPA_MODEL_EXTENT * 0.5f, 0.0f };
+	glm::vec3 initialEnemyPosition{ 4.0f, FIELD_Y + VESPA_MODEL_EXTENT * 0.5f, 0.0f };
+	glm::vec3 enemyPosition = initialEnemyPosition;
 	float enemyYaw = 0.0f;
 	bool enemyYawSet = false;
 	bool enemyHasBeenHit = false;

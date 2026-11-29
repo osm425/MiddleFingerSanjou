@@ -302,10 +302,10 @@ private:
 	float modelScale_ = 1.0f;
 };
 
-// 필드 바닥과 캐릭터 발 높이에 반응하는 부드러운 그림자를 관리한다.
+// 필드 바닥 메시와 셰이더를 관리한다.
 class GroundPlane {
 public:
-	// 바닥 메시·셰이더를 준비하고 그림자 메시 생성을 요청한다.
+	// 바닥 메시와 셰이더를 준비한다.
 	bool initialize() {
 		static const char* vertexSource = R"GLSL(
 #version 330 core
@@ -363,7 +363,6 @@ void main() {
 		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, nullptr);
 		glEnableVertexAttribArray(0);
 		glBindVertexArray(0);
-		initializeShadow();
 		return true;
 	}
 
@@ -383,132 +382,17 @@ void main() {
 		glDrawArrays(GL_TRIANGLES, 0, 6);
 	}
 
-	// 캐릭터 발 높이에 따라 크기와 농도가 바뀌는 바닥 그림자를 그린다.
-	void drawShadow(float aspect, float cameraYaw, float cameraPitch, const glm::vec3& cameraTarget,
-		const glm::vec3& characterPosition, float characterYaw, float footClearance) const {
-		if (!shadowProgram_ || !shadowVao_) return;
-		const float height = std::clamp(footClearance, 0.0f, 6.0f);
-		const float radiusX = 0.72f + height * 0.10f;
-		const float radiusZ = 0.42f + height * 0.08f;
-		const float opacity = std::clamp(0.20f - height * 0.02f, 0.08f, 0.20f);
-		const glm::vec3 shadowPosition(characterPosition.x, FIELD_Y + 0.012f, characterPosition.z);
-		const glm::mat4 modelTransform = glm::translate(glm::mat4(1.0f), shadowPosition)
-			* glm::rotate(glm::mat4(1.0f), characterYaw, glm::vec3(0.0f, 1.0f, 0.0f))
-			* glm::scale(glm::mat4(1.0f), glm::vec3(radiusX, 1.0f, radiusZ));
-		const glm::mat4 view = sceneViewMatrix(cameraTarget, cameraYaw, cameraPitch);
-		const glm::mat4 projection = sceneProjectionMatrix(aspect);
-
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-		glEnable(GL_STENCIL_TEST);
-		glStencilMask(0xFF);
-		glStencilFunc(GL_EQUAL, 0, 0xFF);
-		glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
-		glDepthMask(GL_FALSE);
-		glUseProgram(shadowProgram_);
-		glUniformMatrix4fv(glGetUniformLocation(shadowProgram_, "uModel"), 1, GL_FALSE, glm::value_ptr(modelTransform));
-		glUniformMatrix4fv(glGetUniformLocation(shadowProgram_, "uView"), 1, GL_FALSE, glm::value_ptr(view));
-		glUniformMatrix4fv(glGetUniformLocation(shadowProgram_, "uProjection"), 1, GL_FALSE, glm::value_ptr(projection));
-		glUniform1f(glGetUniformLocation(shadowProgram_, "uOpacity"), opacity);
-		glBindVertexArray(shadowVao_);
-		glDrawArrays(GL_TRIANGLE_FAN, 0, shadowVertexCount_);
-		glBindVertexArray(0);
-		glUseProgram(0);
-		glDepthMask(GL_TRUE);
-		glDisable(GL_STENCIL_TEST);
-	}
-
-	// 바닥·그림자 렌더링 자원을 모두 해제한다.
+	// 바닥 렌더링 자원을 해제한다.
 	void release() {
 		if (vbo_) glDeleteBuffers(1, &vbo_);
 		if (vao_) glDeleteVertexArrays(1, &vao_);
 		if (program_) glDeleteProgram(program_);
-		if (shadowVbo_) glDeleteBuffers(1, &shadowVbo_);
-		if (shadowVao_) glDeleteVertexArrays(1, &shadowVao_);
-		if (shadowProgram_) glDeleteProgram(shadowProgram_);
 		vbo_ = vao_ = program_ = 0;
-		shadowVbo_ = shadowVao_ = shadowProgram_ = 0;
-		shadowVertexCount_ = 0;
 	}
 
 private:
-	// 페이드 가장자리를 가진 원형 그림자 메시와 셰이더를 만든다.
-	void initializeShadow() {
-		static const char* vertexSource = R"GLSL(
-#version 330 core
-layout (location = 0) in vec3 aPosition;
-uniform mat4 uModel;
-uniform mat4 uView;
-uniform mat4 uProjection;
-out vec2 vLocal;
-void main() {
-	vLocal = aPosition.xz;
-	gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
-}
-)GLSL";
-		static const char* fragmentSource = R"GLSL(
-#version 330 core
-in vec2 vLocal;
-uniform float uOpacity;
-out vec4 outColor;
-void main() {
-	float edge = length(vLocal);
-	float alpha = (1.0 - smoothstep(0.42, 1.0, edge)) * uOpacity;
-	if (alpha < 0.003) discard;
-	outColor = vec4(0.012, 0.010, 0.016, alpha);
-}
-)GLSL";
-		const GLuint vertexShader = compileStage(GL_VERTEX_SHADER, vertexSource);
-		const GLuint fragmentShader = compileStage(GL_FRAGMENT_SHADER, fragmentSource);
-		if (!vertexShader || !fragmentShader) {
-			if (vertexShader) glDeleteShader(vertexShader);
-			if (fragmentShader) glDeleteShader(fragmentShader);
-			return;
-		}
-		shadowProgram_ = glCreateProgram();
-		glAttachShader(shadowProgram_, vertexShader);
-		glAttachShader(shadowProgram_, fragmentShader);
-		glLinkProgram(shadowProgram_);
-		glDeleteShader(vertexShader);
-		glDeleteShader(fragmentShader);
-		GLint linked = GL_FALSE;
-		glGetProgramiv(shadowProgram_, GL_LINK_STATUS, &linked);
-		if (linked == GL_FALSE) {
-			GLint length = 0;
-			glGetProgramiv(shadowProgram_, GL_INFO_LOG_LENGTH, &length);
-			std::string log(static_cast<size_t>(std::max(1, length)), '\0');
-			glGetProgramInfoLog(shadowProgram_, length, nullptr, log.data());
-			std::cerr << "Shadow shader link error: " << log << std::endl;
-			glDeleteProgram(shadowProgram_);
-			shadowProgram_ = 0;
-			return;
-		}
-
-		constexpr int segments = 48;
-		std::vector<float> vertices;
-		vertices.reserve(static_cast<size_t>(segments + 2) * 3);
-		vertices.insert(vertices.end(), { 0.0f, 0.0f, 0.0f });
-		for (int i = 0; i <= segments; ++i) {
-			const float angle = 6.28318530718f * static_cast<float>(i) / static_cast<float>(segments);
-			vertices.insert(vertices.end(), { std::cos(angle), 0.0f, std::sin(angle) });
-		}
-		shadowVertexCount_ = static_cast<GLsizei>(segments + 2);
-		glGenVertexArrays(1, &shadowVao_);
-		glGenBuffers(1, &shadowVbo_);
-		glBindVertexArray(shadowVao_);
-		glBindBuffer(GL_ARRAY_BUFFER, shadowVbo_);
-		glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(float)), vertices.data(), GL_STATIC_DRAW);
-		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, nullptr);
-		glEnableVertexAttribArray(0);
-		glBindVertexArray(0);
-	}
-
 	GLuint vao_ = 0;
 	GLuint vbo_ = 0;
 	GLuint program_ = 0;
-	GLuint shadowVao_ = 0;
-	GLuint shadowVbo_ = 0;
-	GLuint shadowProgram_ = 0;
-	GLsizei shadowVertexCount_ = 0;
 };
 

@@ -409,7 +409,7 @@ void activateSkill(App& app, int skillIndex, double now) {
 	}
 }
 
-// 처음 화면으로 돌아가며 쿨타임·애니메이션·캐릭터 상태를 초기화한다.
+// 처음 화면으로 돌아가며 쿨타임·애니메이션·캐릭터와 적 상태를 초기화한다.
 void confirmReturnToStart(App& app) {
 	app.cooldownEndsAt.fill(0.0);
 	app.cooldownDurations.fill(0.0);
@@ -420,6 +420,7 @@ void confirmReturnToStart(App& app) {
 	app.enemyYaw = 0.0f;
 	app.enemyYawSet = false;
 	app.enemyHasBeenHit = false;
+	app.enemyPosition = app.initialEnemyPosition;
 	app.characterPose.rootPosition = app.initialCharacterPosition;
 	app.characterPose.rootYaw = app.initialCharacterYaw;
 	app.runAnimationPhase = 0.0f;

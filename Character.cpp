@@ -368,10 +368,6 @@ void drawMainScreen(App& app, double now) {
 		const CharacterRig& rig = app.characterRig;
 		app.ground.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition);
 		drawFieldBookshelfWalls(app, aspect, pose.rootPosition);
-		const float lowestFootY = pose.rootPosition.y + std::min(pose.leftFootBase.y, pose.rightFootBase.y);
-		const float footClearance = std::max(0.0f, lowestFootY - FIELD_Y);
-		app.ground.drawShadow(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition,
-			pose.rootPosition, pose.rootYaw, footClearance);
 		const bool inSkillAnimation = skillAnimationActive(app);
 		const bool hurtFromAction = app.skillAnimation.enemyHurtActive
 			&& app.skillAnimation.elapsed < app.skillAnimation.enemyHurtUntil;
