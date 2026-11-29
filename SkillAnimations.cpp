@@ -43,6 +43,8 @@ constexpr float unsealedSwordFlightDistance = 20.0f;
 constexpr float thrownSwordGravity = 9.8f;
 constexpr float enemyMinimumAttackDistance = 1.5f;
 constexpr float enemyActionKnockbackDistance = 0.75f;
+constexpr float autoTargetCharacterStepPerFrame = CHARACTER_MOVE_SPEED / 60.0f;
+constexpr float enemyKnockbackStepPerFrame = 5.0f / 60.0f;
 
 // 읽기 쉬운 인자 목록으로 애니메이션 한 프레임의 자세 값을 만든다.
 SkillActionPose action(float armLift = 0.0f, float armReach = 0.0f, float elbowBend = 0.0f,
@@ -388,6 +390,53 @@ double enemyHitTime(int skillIndex, int swordStage, double approachDuration) {
 	}
 }
 
+// 목표 위치 변경을 속도 기반의 부드러운 이동 구간으로 예약한다.
+static void scheduleSmoothMovement(SmoothMovementSegment& movement, const glm::vec3& current,
+	const glm::vec3& target, bool accumulate = false) {
+	const glm::vec3 unfinished = accumulate && movement.active
+		? movement.targetPosition - current : glm::vec3(0.0f);
+	glm::vec3 combinedTarget = current + unfinished + (target - current);
+	const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+	combinedTarget.x = std::clamp(combinedTarget.x, -fieldLimit, fieldLimit);
+	combinedTarget.z = std::clamp(combinedTarget.z, -fieldLimit, fieldLimit);
+	movement.targetPosition = combinedTarget;
+	movement.active = glm::length(combinedTarget - current) > 1e-5f;
+}
+
+// 예약된 이동을 고정 거리만큼 매 프레임 진행한다.
+static void advanceSmoothMovement(SmoothMovementSegment& movement, glm::vec3& position,
+	float step) {
+	if (!movement.active) return;
+	const glm::vec3 delta = movement.targetPosition - position;
+	const float distance = glm::length(delta);
+	if (distance <= step || distance <= 1e-5f) {
+		position = movement.targetPosition;
+		movement.active = false;
+	}
+	else {
+		position += delta * (step / distance);
+	}
+}
+
+// 이미 정해진 돌진·접근 동작이 이번 프레임에 캐릭터 이동을 점유하는지 확인한다.
+static bool hasPriorityMovement(const SkillAnimationState& animation, double previousElapsed, double elapsed) {
+	const auto overlaps = [previousElapsed, elapsed](double start, double duration) {
+		return duration > 0.0 && elapsed >= start && previousElapsed < start + duration;
+	};
+	if (animation.lungeDistance > 0.0f && overlaps(animation.lungeStart, animation.lungeDuration)) return true;
+	const int stage = animation.swordStageAtStart;
+	const int skill = animation.skillIndex;
+	if (stage == 3 && skill == 0 && overlaps(1.6, 0.45)) return true;
+	if (stage == 3 && skill == 2) {
+		const double retrievalStart = laevateinnSkill3RetrievalTime();
+		const double retrievalDuration = laevateinnSkillFrames()[2].back().duration * 0.5;
+		if (overlaps(retrievalStart, retrievalDuration)) return true;
+	}
+	if (stage == 3 && skill == 4 && overlaps(LAEVATEINN_SKILL5_DASH_START, 0.4)) return true;
+	if (stage != 3 && skill == 4 && overlaps(1.5, 1.0)) return true;
+	return false;
+}
+
 // action 프레임 진입을 공격 이벤트로 보고 타겟 접근·접촉 밀치기를 처리한다.
 static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t frameIndex, double actionTime) {
 	if (!app.enemyModel.loaded()) return;
@@ -437,7 +486,8 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
 			next.x = std::clamp(next.x, -fieldLimit, fieldLimit);
 			next.z = std::clamp(next.z, -fieldLimit, fieldLimit);
-			app.characterPose.rootPosition = next;
+			scheduleSmoothMovement(animation.autoTargetMovement, app.characterPose.rootPosition,
+				next);
 		}
 		else if (travel < 0.0f) {
 			const glm::vec3 away(-towardEnemy.x, 0.0f, -towardEnemy.y);
@@ -445,7 +495,8 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
 			next.x = std::clamp(next.x, -fieldLimit, fieldLimit);
 			next.z = std::clamp(next.z, -fieldLimit, fieldLimit);
-			app.characterPose.rootPosition = next;
+			scheduleSmoothMovement(animation.autoTargetMovement, app.characterPose.rootPosition,
+				next);
 		}
 	}
 	const glm::vec2 contact(app.enemyPosition.x - app.characterPose.rootPosition.x,
@@ -466,13 +517,15 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 		animation.delayedEnemyKnockbackAt = actionTime + 1.0;
 		animation.delayedEnemyKnockbackDirection = pushDirection;
 	}
-	else {
-		app.enemyPosition.x += pushDirection.x * knockback;
-		app.enemyPosition.z += pushDirection.y * knockback;
+	else if (knockback > 0.0f) {
+		glm::vec3 target = app.enemyPosition
+			+ glm::vec3(pushDirection.x * knockback, 0.0f, pushDirection.y * knockback);
+		const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+		target.x = std::clamp(target.x, -fieldLimit, fieldLimit);
+		target.z = std::clamp(target.z, -fieldLimit, fieldLimit);
+		scheduleSmoothMovement(animation.enemyKnockbackMovement, app.enemyPosition,
+			target, true);
 	}
-	const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
-	app.enemyPosition.x = std::clamp(app.enemyPosition.x, -fieldLimit, fieldLimit);
-	app.enemyPosition.z = std::clamp(app.enemyPosition.z, -fieldLimit, fieldLimit);
 }
 
 // One held action pose replaces the procedural arm oscillation before the blade is thrown.
@@ -683,6 +736,21 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 	const int skillIndex = animation.skillIndex;
 	const double previousElapsed = animation.elapsed;
 	animation.elapsed = std::min(animation.duration, animation.elapsed + static_cast<double>(deltaTime));
+	if (hasPriorityMovement(animation, previousElapsed, animation.elapsed)) {
+		// 기존 돌진·접근 이동이 시작되면 오토 타겟 이동을 취소해 위치를 덮어쓰지 않게 한다.
+		animation.autoTargetMovement.active = false;
+	}
+	else {
+		advanceSmoothMovement(animation.autoTargetMovement, app.characterPose.rootPosition,
+			autoTargetCharacterStepPerFrame);
+		const float characterLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+		app.characterPose.rootPosition.x = std::clamp(app.characterPose.rootPosition.x, -characterLimit, characterLimit);
+		app.characterPose.rootPosition.z = std::clamp(app.characterPose.rootPosition.z, -characterLimit, characterLimit);
+	}
+	advanceSmoothMovement(animation.enemyKnockbackMovement, app.enemyPosition, enemyKnockbackStepPerFrame);
+	const float enemyLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+	app.enemyPosition.x = std::clamp(app.enemyPosition.x, -enemyLimit, enemyLimit);
+	app.enemyPosition.z = std::clamp(app.enemyPosition.z, -enemyLimit, enemyLimit);
 	// 정해진 구간 동안 캐릭터를 전진시키고 필드 경계 안에 위치시킨다.
 	if (animation.lungeDistance > 0.0f && animation.lungeDuration > 0.0) {
 		const auto smoothProgress = [](double value) {
@@ -713,11 +781,14 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 			app.enemyYawSet = true;
 			app.enemyHasBeenHit = true;
 			const glm::vec2 pushDirection = glm::normalize(toEnemy);
-			app.enemyPosition.x += pushDirection.x * enemyActionKnockbackDistance;
-			app.enemyPosition.z += pushDirection.y * enemyActionKnockbackDistance;
+			glm::vec3 target = app.enemyPosition + glm::vec3(
+				pushDirection.x * enemyActionKnockbackDistance, 0.0f,
+				pushDirection.y * enemyActionKnockbackDistance);
 			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
-			app.enemyPosition.x = std::clamp(app.enemyPosition.x, -fieldLimit, fieldLimit);
-			app.enemyPosition.z = std::clamp(app.enemyPosition.z, -fieldLimit, fieldLimit);
+			target.x = std::clamp(target.x, -fieldLimit, fieldLimit);
+			target.z = std::clamp(target.z, -fieldLimit, fieldLimit);
+			scheduleSmoothMovement(animation.enemyKnockbackMovement, app.enemyPosition,
+				target, true);
 			animation.enemyHitResolved = true;
 		}
 	}
@@ -779,11 +850,14 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 	}
 	if (animation.delayedEnemyKnockbackPending
 		&& animation.elapsed >= animation.delayedEnemyKnockbackAt) {
-		app.enemyPosition.x += animation.delayedEnemyKnockbackDirection.x * enemyActionKnockbackDistance;
-		app.enemyPosition.z += animation.delayedEnemyKnockbackDirection.y * enemyActionKnockbackDistance;
+		glm::vec3 target = app.enemyPosition + glm::vec3(
+			animation.delayedEnemyKnockbackDirection.x * enemyActionKnockbackDistance, 0.0f,
+			animation.delayedEnemyKnockbackDirection.y * enemyActionKnockbackDistance);
 		const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
-		app.enemyPosition.x = std::clamp(app.enemyPosition.x, -fieldLimit, fieldLimit);
-		app.enemyPosition.z = std::clamp(app.enemyPosition.z, -fieldLimit, fieldLimit);
+		target.x = std::clamp(target.x, -fieldLimit, fieldLimit);
+		target.z = std::clamp(target.z, -fieldLimit, fieldLimit);
+		scheduleSmoothMovement(animation.enemyKnockbackMovement, app.enemyPosition,
+			target, true);
 		animation.delayedEnemyKnockbackPending = false;
 	}
 	// 프레임 경계와 별도로 지정한 효과음 시각을 한 번씩 감지한다.
@@ -1036,6 +1110,15 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 			if (animation.thrownSwordElapsed >= animation.thrownSwordFlightDuration) {
 				if (!animation.thrownSwordPlanted) {
 					animation.thrownSwordPlanted = true;
+					if (app.enemyModel.loaded()) {
+						const glm::vec2 toCharacter(
+							app.characterPose.rootPosition.x - app.enemyPosition.x,
+							app.characterPose.rootPosition.z - app.enemyPosition.z);
+						if (glm::length(toCharacter) > 1e-5f) {
+							app.enemyYaw = std::atan2(toCharacter.x, toCharacter.y);
+							app.enemyYawSet = true;
+						}
+					}
 					if ((animation.soundEffectCueMask & 0x200u) == 0) {
 						animation.soundEffectCueMask |= 0x200u;
 						playSkillSoundEffect(app, L"middlefather_5_1-3.wav", now);

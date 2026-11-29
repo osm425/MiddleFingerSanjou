@@ -68,6 +68,12 @@ struct SwordSmokeParticle {
 	int textureIndex = 0;
 };
 
+// 시간에 따라 시작 위치에서 목표 위치로 부드럽게 이동하는 구간이다.
+struct SmoothMovementSegment {
+	bool active = false;
+	glm::vec3 targetPosition{ 0.0f };
+};
+
 struct SkillAnimationState {
 	int skillIndex = -1;
 	int swordStageAtStart = 0;
@@ -91,6 +97,8 @@ struct SkillAnimationState {
 	bool delayedEnemyKnockbackPending = false;
 	double delayedEnemyKnockbackAt = 0.0;
 	glm::vec2 delayedEnemyKnockbackDirection{ 0.0f };
+	SmoothMovementSegment autoTargetMovement;
+	SmoothMovementSegment enemyKnockbackMovement;
 	bool laevateinnSkill3TargetLocked = false;
 	glm::vec3 thrownSwordStart{ 0.0f };
 	glm::vec3 thrownSwordTarget{ 0.0f };
