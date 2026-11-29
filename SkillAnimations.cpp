@@ -514,16 +514,10 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 	animation.enemyHurtActive = true;
 	animation.enemyHurtUntil = std::max(animation.enemyHurtUntil, actionTime + actionDuration);
 	const bool laevateinnSkill2NoKnockback = stage == 3 && skillIndex == 1 && frameIndex >= 6;
-	const bool delayedHighKickKnockback = stage == 3 && skillIndex == 0 && frameIndex == 1;
 	const float knockback = laevateinnSkill2NoKnockback ? 0.0f
 		: stage == 3 && skillIndex == 2 && frameIndex == 7
 			? 10.0f : enemyActionKnockbackDistance;
-	if (delayedHighKickKnockback) {
-		animation.delayedEnemyKnockbackPending = true;
-		animation.delayedEnemyKnockbackAt = actionTime + 1.0;
-		animation.delayedEnemyKnockbackDirection = pushDirection;
-	}
-	else if (knockback > 0.0f) {
+	if (knockback > 0.0f) {
 		glm::vec3 target = app.enemyPosition
 			+ glm::vec3(pushDirection.x * knockback, 0.0f, pushDirection.y * knockback);
 		const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
@@ -853,18 +847,6 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 			}
 		}
 		actionStart += frame.duration;
-	}
-	if (animation.delayedEnemyKnockbackPending
-		&& animation.elapsed >= animation.delayedEnemyKnockbackAt) {
-		glm::vec3 target = app.enemyPosition + glm::vec3(
-			animation.delayedEnemyKnockbackDirection.x * enemyActionKnockbackDistance, 0.0f,
-			animation.delayedEnemyKnockbackDirection.y * enemyActionKnockbackDistance);
-		const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
-		target.x = std::clamp(target.x, -fieldLimit, fieldLimit);
-		target.z = std::clamp(target.z, -fieldLimit, fieldLimit);
-		scheduleSmoothMovement(animation.enemyKnockbackMovement, app.enemyPosition,
-			target, true);
-		animation.delayedEnemyKnockbackPending = false;
 	}
 	// 프레임 경계와 별도로 지정한 효과음 시각을 한 번씩 감지한다.
 	const auto crossedSkillTime = [previousElapsed, &animation](double time) {

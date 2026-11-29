@@ -242,10 +242,15 @@ void main() {
 		glUniform3f(glGetUniformLocation(program_, "uShadowDirection"), 0.45f, -1.0f, -0.56f);
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glEnable(GL_STENCIL_TEST);
+		glStencilMask(0xFF);
+		glStencilFunc(GL_EQUAL, 0, 0xFF);
+		glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 		glDepthMask(GL_FALSE);
 		glBindVertexArray(vao_);
 		glDrawArrays(GL_TRIANGLES, 0, vertexCount_);
 		glDepthMask(GL_TRUE);
+		glDisable(GL_STENCIL_TEST);
 		glUniform1i(glGetUniformLocation(program_, "uShadowPass"), 0);
 		glUniform3fv(glGetUniformLocation(program_, "uCameraPosition"), 1, glm::value_ptr(cameraPosition));
 		glUniform3fv(glGetUniformLocation(program_, "uDefaultColor"), 1, glm::value_ptr(defaultColor_));
@@ -395,6 +400,10 @@ void main() {
 
 		glEnable(GL_BLEND);
 		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glEnable(GL_STENCIL_TEST);
+		glStencilMask(0xFF);
+		glStencilFunc(GL_EQUAL, 0, 0xFF);
+		glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 		glDepthMask(GL_FALSE);
 		glUseProgram(shadowProgram_);
 		glUniformMatrix4fv(glGetUniformLocation(shadowProgram_, "uModel"), 1, GL_FALSE, glm::value_ptr(modelTransform));
@@ -406,6 +415,7 @@ void main() {
 		glBindVertexArray(0);
 		glUseProgram(0);
 		glDepthMask(GL_TRUE);
+		glDisable(GL_STENCIL_TEST);
 	}
 
 	// 바닥·그림자 렌더링 자원을 모두 해제한다.

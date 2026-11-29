@@ -272,7 +272,9 @@ public:
 		glEnable(GL_SCISSOR_TEST);
 		glScissor(x, y, width, height);
 		glEnable(GL_DEPTH_TEST);
-		glClear(GL_DEPTH_BUFFER_BIT);
+		glStencilMask(0xFF);
+		glClearStencil(0);
+		glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 	}
 
 	// 3D viewport를 끝내고 UI viewport와 렌더링 상태를 복구한다.

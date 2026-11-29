@@ -372,8 +372,17 @@ void drawMainScreen(App& app, double now) {
 		const float footClearance = std::max(0.0f, lowestFootY - FIELD_Y);
 		app.ground.drawShadow(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition,
 			pose.rootPosition, pose.rootYaw, footClearance);
-		const bool showEnemyHurt = app.skillAnimation.enemyHurtActive
-			&& app.skillAnimation.elapsed < app.skillAnimation.enemyHurtUntil
+		const bool inSkillAnimation = skillAnimationActive(app);
+		const bool hurtFromAction = app.skillAnimation.enemyHurtActive
+			&& app.skillAnimation.elapsed < app.skillAnimation.enemyHurtUntil;
+		const bool laevateinn3SwordEmbedded = inSkillAnimation
+			&& app.skillAnimation.swordStageAtStart == 3
+			&& app.skillAnimation.skillIndex == 2
+			&& app.skillAnimation.thrownSwordPlanted;
+		const bool laevateinn6Active = inSkillAnimation
+			&& app.skillAnimation.swordStageAtStart == 3
+			&& app.skillAnimation.skillIndex == 5;
+		const bool showEnemyHurt = (hurtFromAction || laevateinn3SwordEmbedded || laevateinn6Active)
 			&& app.enemyHurtModel.loaded();
 		const ObjModel& enemyToDraw = showEnemyHurt ? app.enemyHurtModel : app.enemyModel;
 		if (enemyToDraw.loaded()) {

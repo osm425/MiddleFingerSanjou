@@ -96,9 +96,6 @@ struct SkillAnimationState {
 	bool enemyHitResolved = false;
 	bool enemyHurtActive = false;
 	double enemyHurtUntil = 0.0;
-	bool delayedEnemyKnockbackPending = false;
-	double delayedEnemyKnockbackAt = 0.0;
-	glm::vec2 delayedEnemyKnockbackDirection{ 0.0f };
 	SmoothMovementSegment autoTargetMovement;
 	SmoothMovementSegment enemyKnockbackMovement;
 	bool laevateinnSkill3TargetLocked = false;
