@@ -326,14 +326,11 @@ void activateSkill(App& app, int skillIndex, double now) {
 	if (!skillAvailableForStage(app.swordStage, skillIndex)) return;
 	if (skillAnimationActive(app) || app.cooldownEndsAt[skillIndex] > now) return;
 	bool enemyInLockOnRange = false;
-	glm::vec3 enemyApproachDirection(0.0f);
 	if (app.enemyModel.loaded()) {
 		const glm::vec2 toEnemy(app.enemyPosition.x - app.characterPose.rootPosition.x,
 			app.enemyPosition.z - app.characterPose.rootPosition.z);
 		const float distanceSquared = glm::dot(toEnemy, toEnemy);
 		if (distanceSquared > 1e-6f && distanceSquared <= ENEMY_LOCKON_RADIUS * ENEMY_LOCKON_RADIUS) {
-			app.characterPose.rootYaw = std::atan2(toEnemy.x, toEnemy.y);
-			enemyApproachDirection = glm::vec3(toEnemy.x, 0.0f, toEnemy.y) / std::sqrt(distanceSquared);
 			enemyInLockOnRange = true;
 		}
 	}
@@ -351,13 +348,7 @@ void activateSkill(App& app, int skillIndex, double now) {
 			app.skillAnimation.thrownSwordStart = app.characterPose.rootPosition;
 			app.skillAnimation.thrownSwordTarget = app.characterPose.rootPosition;
 		}
-		if (stageAtActivation == 3 && enemyInLockOnRange) {
-			app.skillAnimation.enemyHitPending = true;
-		}
-		if (enemyInLockOnRange && stageAtActivation < 3) {
-			app.skillAnimation.lungeDirection = enemyApproachDirection;
-			app.skillAnimation.lungeDistance = ENEMY_LUNGE_DISTANCE;
-			app.skillAnimation.lungeDuration = ENEMY_LUNGE_SECONDS;
+		if (stageAtActivation == 3 && skillIndex == 5 && enemyInLockOnRange) {
 			app.skillAnimation.enemyHitPending = true;
 		}
 		if (stageAtActivation == 3 && app.enemyModel.loaded() && (skillIndex == 2 || skillIndex == 5)) {
@@ -367,15 +358,14 @@ void activateSkill(App& app, int skillIndex, double now) {
 			if (distance > 1e-4f) {
 				const glm::vec3 direction(toEnemy.x / distance, 0.0f, toEnemy.y / distance);
 				app.skillAnimation.lungeDirection = direction;
-				app.characterPose.rootYaw = std::atan2(direction.x, direction.z);
 				if (skillIndex == 2) {
 					// Move during the kick toward the sword planted at the enemy, so the right foot can reach it.
 					app.skillAnimation.lungeDistance = std::max(0.0f, distance - 3.4f);
 					app.skillAnimation.lungeStart = laevateinnSkill3KickStartTime();
 					app.skillAnimation.lungeDuration = 0.2;
-					app.skillAnimation.enemyHitPending = true;
 				}
 				else {
+					app.characterPose.rootYaw = std::atan2(direction.x, direction.z);
 					// Approach the target before charging the horizontal cut.
 					app.enemyYaw = std::atan2(-direction.x, -direction.z);
 					app.enemyYawSet = true;

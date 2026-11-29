@@ -88,6 +88,10 @@ struct SkillAnimationState {
 	double lungeDuration = 0.0;
 	bool enemyHitPending = false;
 	bool enemyHitResolved = false;
+	bool delayedEnemyKnockbackPending = false;
+	double delayedEnemyKnockbackAt = 0.0;
+	glm::vec2 delayedEnemyKnockbackDirection{ 0.0f };
+	bool laevateinnSkill3TargetLocked = false;
 	glm::vec3 thrownSwordStart{ 0.0f };
 	glm::vec3 thrownSwordTarget{ 0.0f };
 	glm::vec3 thrownSwordVelocity{ 0.0f };

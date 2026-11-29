@@ -41,6 +41,8 @@ struct SkillFrame {
 constexpr float unsealedSwordForwardSpeed = 20.0f;
 constexpr float unsealedSwordFlightDistance = 20.0f;
 constexpr float thrownSwordGravity = 9.8f;
+constexpr float enemyMinimumAttackDistance = 1.5f;
+constexpr float enemyActionKnockbackDistance = 0.75f;
 
 // 읽기 쉬운 인자 목록으로 애니메이션 한 프레임의 자세 값을 만든다.
 SkillActionPose action(float armLift = 0.0f, float armReach = 0.0f, float elbowBend = 0.0f,
@@ -386,6 +388,93 @@ double enemyHitTime(int skillIndex, int swordStage, double approachDuration) {
 	}
 }
 
+// action 프레임 진입을 공격 이벤트로 보고 타겟 접근·접촉 밀치기를 처리한다.
+static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t frameIndex, double actionTime) {
+	if (!app.enemyModel.loaded()) return;
+	const int skillIndex = animation.skillIndex;
+	const int stage = animation.swordStageAtStart;
+	if (stage == 3 && skillIndex == 5) return; // Laevateinn 6 keeps its dedicated approach and hit timing.
+	if (stage == 3 && skillIndex == 2 && frameIndex >= 8) {
+		if (frameIndex == 8) {
+			glm::vec2 towardEnemy(app.enemyPosition.x - app.characterPose.rootPosition.x,
+				app.enemyPosition.z - app.characterPose.rootPosition.z);
+			if (glm::length(towardEnemy) > 1e-5f) {
+				towardEnemy = glm::normalize(towardEnemy);
+				app.characterPose.rootYaw = std::atan2(towardEnemy.x, towardEnemy.y);
+				animation.thrownSwordTarget = app.enemyPosition;
+				animation.thrownSwordTarget.y = FIELD_Y + 3.0f;
+				animation.laevateinnSkill3TargetLocked = true;
+				animation.lungeDirection = glm::vec3(towardEnemy.x, 0.0f, towardEnemy.y);
+				const glm::vec2 toLockedTarget(animation.thrownSwordTarget.x - app.characterPose.rootPosition.x,
+					animation.thrownSwordTarget.z - app.characterPose.rootPosition.z);
+				animation.lungeDistance = std::max(0.0f, glm::length(toLockedTarget) - 3.4f);
+			}
+		}
+		return;
+	}
+
+	// 전용 돌진/접근 동작의 방향·목표는 기존 코드가 관리한다.
+	const double dedicatedDashStart = stage == 3 ? LAEVATEINN_SKILL5_DASH_START : 1.5;
+	const bool hasDedicatedMovement = (stage == 3 && (skillIndex == 5
+		|| (skillIndex == 1 && frameIndex >= 7))
+		|| (stage == 3 && skillIndex == 0 && actionTime >= 1.6)
+		|| (skillIndex == 4 && actionTime >= dedicatedDashStart));
+	const glm::vec2 fromPlayerToEnemy(app.enemyPosition.x - app.characterPose.rootPosition.x,
+		app.enemyPosition.z - app.characterPose.rootPosition.z);
+	float distance = glm::length(fromPlayerToEnemy);
+	if (distance <= 1e-5f) return;
+	const glm::vec2 towardEnemy = fromPlayerToEnemy / distance;
+	const float lockOnRange = ENEMY_LOCKON_RADIUS;
+	if (!hasDedicatedMovement && distance <= lockOnRange) {
+		const float minimumDistance = enemyMinimumAttackDistance
+			+ ((stage != 3 && (skillIndex == 1 || skillIndex == 5)
+				|| (stage == 3 && skillIndex == 4)
+				|| (stage == 3 && skillIndex == 1 && frameIndex >= 6)) ? 1.0f : 0.0f);
+		const float travel = distance - minimumDistance;
+		if (travel > 0.0f) {
+			app.characterPose.rootYaw = std::atan2(towardEnemy.x, towardEnemy.y);
+			glm::vec3 next = app.characterPose.rootPosition + glm::vec3(towardEnemy.x, 0.0f, towardEnemy.y) * travel;
+			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+			next.x = std::clamp(next.x, -fieldLimit, fieldLimit);
+			next.z = std::clamp(next.z, -fieldLimit, fieldLimit);
+			app.characterPose.rootPosition = next;
+		}
+		else if (travel < 0.0f) {
+			const glm::vec3 away(-towardEnemy.x, 0.0f, -towardEnemy.y);
+			glm::vec3 next = app.characterPose.rootPosition + away * -travel;
+			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+			next.x = std::clamp(next.x, -fieldLimit, fieldLimit);
+			next.z = std::clamp(next.z, -fieldLimit, fieldLimit);
+			app.characterPose.rootPosition = next;
+		}
+	}
+	const glm::vec2 contact(app.enemyPosition.x - app.characterPose.rootPosition.x,
+		app.enemyPosition.z - app.characterPose.rootPosition.z);
+	const float contactDistance = glm::length(contact);
+	if (contactDistance > ENEMY_SKILL_HIT_RADIUS) return;
+	const glm::vec2 pushDirection = contactDistance > 1e-5f ? contact / contactDistance : towardEnemy;
+	app.enemyYaw = std::atan2(-pushDirection.x, -pushDirection.y);
+	app.enemyYawSet = true;
+	app.enemyHasBeenHit = true;
+	const bool laevateinnSkill2NoKnockback = stage == 3 && skillIndex == 1 && frameIndex >= 6;
+	const bool delayedHighKickKnockback = stage == 3 && skillIndex == 0 && frameIndex == 1;
+	const float knockback = laevateinnSkill2NoKnockback ? 0.0f
+		: stage == 3 && skillIndex == 2 && frameIndex == 7
+			? 10.0f : enemyActionKnockbackDistance;
+	if (delayedHighKickKnockback) {
+		animation.delayedEnemyKnockbackPending = true;
+		animation.delayedEnemyKnockbackAt = actionTime + 1.0;
+		animation.delayedEnemyKnockbackDirection = pushDirection;
+	}
+	else {
+		app.enemyPosition.x += pushDirection.x * knockback;
+		app.enemyPosition.z += pushDirection.y * knockback;
+	}
+	const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+	app.enemyPosition.x = std::clamp(app.enemyPosition.x, -fieldLimit, fieldLimit);
+	app.enemyPosition.z = std::clamp(app.enemyPosition.z, -fieldLimit, fieldLimit);
+}
+
 // One held action pose replaces the procedural arm oscillation before the blade is thrown.
 // 검날을 던지기 직전 손을 손잡이 방향으로 둔 자세를 반환한다.
 const SkillActionPose& unsealedSwordPreThrowPose() {
@@ -623,6 +712,12 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 			app.enemyYaw = std::atan2(toPlayer.x, toPlayer.y);
 			app.enemyYawSet = true;
 			app.enemyHasBeenHit = true;
+			const glm::vec2 pushDirection = glm::normalize(toEnemy);
+			app.enemyPosition.x += pushDirection.x * enemyActionKnockbackDistance;
+			app.enemyPosition.z += pushDirection.y * enemyActionKnockbackDistance;
+			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+			app.enemyPosition.x = std::clamp(app.enemyPosition.x, -fieldLimit, fieldLimit);
+			app.enemyPosition.z = std::clamp(app.enemyPosition.z, -fieldLimit, fieldLimit);
 			animation.enemyHitResolved = true;
 		}
 	}
@@ -630,7 +725,13 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 	const std::vector<SkillFrame>& actionFrames = animation.swordStageAtStart == 3
 		? laevateinnSkillFrames()[skillIndex] : sealedSkillFrames()[skillIndex];
 	double actionStart = 0.0;
-	for (const SkillFrame& frame : actionFrames) {
+	for (size_t actionIndex = 0; actionIndex < actionFrames.size(); ++actionIndex) {
+		const SkillFrame& frame = actionFrames[actionIndex];
+		const bool actionEntered = (actionStart <= 0.0 && previousElapsed <= 0.0 && animation.elapsed > 0.0)
+			|| (actionStart > 0.0 && previousElapsed < actionStart && animation.elapsed >= actionStart);
+		if (actionEntered && frame.duration > 0.0) {
+			resolveActionAttack(app, animation, actionIndex, actionStart);
+		}
 		if (animation.swordStageAtStart <= 2) {
 			const double soundEffectStart = actionStart
 				+ (animation.swordStageAtStart >= 1 ? frame.unsealedSoundEffectDelay : 0.0);
@@ -675,6 +776,15 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 			}
 		}
 		actionStart += frame.duration;
+	}
+	if (animation.delayedEnemyKnockbackPending
+		&& animation.elapsed >= animation.delayedEnemyKnockbackAt) {
+		app.enemyPosition.x += animation.delayedEnemyKnockbackDirection.x * enemyActionKnockbackDistance;
+		app.enemyPosition.z += animation.delayedEnemyKnockbackDirection.y * enemyActionKnockbackDistance;
+		const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+		app.enemyPosition.x = std::clamp(app.enemyPosition.x, -fieldLimit, fieldLimit);
+		app.enemyPosition.z = std::clamp(app.enemyPosition.z, -fieldLimit, fieldLimit);
+		animation.delayedEnemyKnockbackPending = false;
 	}
 	// 프레임 경계와 별도로 지정한 효과음 시각을 한 번씩 감지한다.
 	const auto crossedSkillTime = [previousElapsed, &animation](double time) {
@@ -868,8 +978,10 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 		animation.thrownSwordSpinTurns = 0.0f;
 		animation.thrownSwordPlanted = false;
 		if (laevateinnThrowSkill) {
-			animation.thrownSwordTarget = app.enemyPosition;
-			animation.thrownSwordTarget.y = FIELD_Y + 3.0f;
+			if (!animation.laevateinnSkill3TargetLocked) {
+				animation.thrownSwordTarget = app.enemyPosition;
+				animation.thrownSwordTarget.y = FIELD_Y + 3.0f;
+			}
 			flightTime = LAEVATEINN_SKILL3_FLIGHT_TIME;
 			const glm::vec3 displacement = animation.thrownSwordTarget - animation.thrownSwordStart;
 			animation.thrownSwordVelocity = displacement / static_cast<float>(flightTime);
