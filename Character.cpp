@@ -192,7 +192,7 @@ static void drawSwordSmokeParticles(App& app, const CharacterPose& pose, float a
 	app.canvas.endClip();
 }
 
-// 레바테인 6번 준비 동작에서 텍스처 없는 가우시안 광원을 검날 주변의 3D 좌표에 분산한다.
+// 레바테인 6번 준비 동작에서 검날 중앙에 하나의 길쭉한 가우시안 광원을 그린다.
 static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, float aspect,
 	const glm::vec3& bladeBase, const glm::vec3& bladeTip, float chargeProgress) {
 	const glm::vec3 bladeAxisVector = bladeTip - bladeBase;
@@ -203,39 +203,34 @@ static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, 
 	glm::vec3 cameraRight = glm::cross(cameraForward, glm::vec3(0.0f, 1.0f, 0.0f));
 	if (glm::length(cameraRight) < 1e-5f) cameraRight = glm::vec3(1.0f, 0.0f, 0.0f);
 	cameraRight = glm::normalize(cameraRight);
-	glm::vec3 radialAxis = glm::cross(bladeAxis, cameraForward);
-	if (glm::length(radialAxis) < 1e-5f) radialAxis = glm::cross(bladeAxis, glm::vec3(0.0f, 1.0f, 0.0f));
-	if (glm::length(radialAxis) < 1e-5f) radialAxis = glm::vec3(1.0f, 0.0f, 0.0f);
-	radialAxis = glm::normalize(radialAxis);
-	const glm::vec3 secondRadialAxis = glm::normalize(glm::cross(bladeAxis, radialAxis));
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
 		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
-	const float charge = 0.72f + 0.28f * chargeProgress;
+	const float charge = 0.92f + 0.08f * chargeProgress;
 	const float time = static_cast<float>(app.skillAnimation.elapsed);
+	const glm::vec3 center = (bladeBase + bladeTip) * 0.5f - cameraForward * 0.22f;
+	glm::vec2 centerScreen{}, bladeBaseScreen{}, bladeTipScreen{}, widthEdgeScreen{}, lengthEdgeScreen{};
+	float depth = 0.0f;
+	if (!projectToDesign(center, viewProjection, centerScreen, &depth)
+		|| !projectToDesign(bladeBase, viewProjection, bladeBaseScreen)
+		|| !projectToDesign(bladeTip, viewProjection, bladeTipScreen)) return;
+	const glm::vec2 projectedBladeAxis = bladeTipScreen - bladeBaseScreen;
+	float angle = 0.0f;
+	if (glm::length(projectedBladeAxis) > 1e-4f) {
+		angle = std::atan2(projectedBladeAxis.y, projectedBladeAxis.x);
+	}
+	const float halfLengthWorld = glm::length(bladeAxisVector) * (0.62f + 0.05f * charge) * 2.0f;
+	const float halfWidthWorld = 0.66f + 0.18f * charge;
+	if (!projectToDesign(center + bladeAxis * halfLengthWorld, viewProjection, lengthEdgeScreen)
+		|| !projectToDesign(center + cameraRight * halfWidthWorld, viewProjection, widthEdgeScreen)) return;
+	const float halfLength = glm::length(lengthEdgeScreen - centerScreen);
+	const float halfWidth = glm::length(widthEdgeScreen - centerScreen);
+	const float pulse = 0.96f + 0.04f * std::sin(time * 8.0f);
 	app.canvas.clipTo(MODEL_VIEW_RECT);
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LESS);
 	glDepthMask(GL_FALSE);
-	constexpr int glowSampleCount = 13;
-	for (int i = 0; i < glowSampleCount; ++i) {
-		const float alongBlade = 0.12f + 0.76f * (static_cast<float>(i) / (glowSampleCount - 1));
-		const float orbit = time * (2.2f + 0.35f * (i % 3)) + i * 2.39996323f;
-		const float orbitRadius = 0.08f + 0.10f * (0.5f + 0.5f * std::sin(time * 4.0f + i));
-		const glm::vec3 radial = radialAxis * std::cos(orbit) + secondRadialAxis * std::sin(orbit);
-		const glm::vec3 center = bladeBase + bladeAxisVector * alongBlade + radial * orbitRadius;
-		const float flicker = 0.82f + 0.18f * std::sin(time * 8.0f + i * 1.7f);
-		const float haloWorldRadius = (0.38f + 0.16f * charge) * (0.88f + 0.12f * flicker);
-		const float coreWorldRadius = haloWorldRadius * 0.42f;
-		glm::vec2 centerScreen{}, haloEdgeScreen{}, coreEdgeScreen{};
-		float depth = 0.0f;
-		if (!projectToDesign(center, viewProjection, centerScreen, &depth)
-			|| !projectToDesign(center + cameraRight * haloWorldRadius, viewProjection, haloEdgeScreen)
-			|| !projectToDesign(center + cameraRight * coreWorldRadius, viewProjection, coreEdgeScreen)) continue;
-		const float haloRadius = glm::length(haloEdgeScreen - centerScreen);
-		const float coreRadius = glm::length(coreEdgeScreen - centerScreen);
-		app.canvas.radialGlowDepth(centerScreen, haloRadius, depth, 0.30f * charge * flicker);
-		app.canvas.radialGlowDepth(centerScreen, coreRadius, depth, 0.72f * charge * flicker);
-	}
+	app.canvas.radialGlowDepth(centerScreen, halfLength, halfWidth, angle, depth,
+		3.2f * charge * pulse);
 	glDepthMask(GL_TRUE);
 	glDisable(GL_DEPTH_TEST);
 	app.canvas.endClip();

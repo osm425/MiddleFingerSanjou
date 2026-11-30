@@ -225,12 +225,18 @@ public:
 	}
 
 	// 텍스처 없이 가우시안 색상 감쇠를 적용한 3D 깊이 빌보드 광원을 그린다.
-	void radialGlowDepth(const glm::vec2& center, float radius, float depth, float strength) {
-		if (radius <= 0.0f || strength <= 0.0f) return;
+	void radialGlowDepth(const glm::vec2& center, float halfLength, float halfWidth,
+		float angle, float depth, float strength) {
+		if (halfLength <= 0.0f || halfWidth <= 0.0f || strength <= 0.0f) return;
+		const glm::vec2 axis(std::cos(angle), std::sin(angle));
+		const glm::vec2 side(-axis.y, axis.x);
+		const auto pointAt = [&](float along, float across) {
+			return center + axis * along + side * across;
+		};
 		const glm::vec2 points[6] = {
-			{ center.x - radius, center.y - radius }, { center.x + radius, center.y - radius },
-			{ center.x + radius, center.y + radius }, { center.x - radius, center.y - radius },
-			{ center.x + radius, center.y + radius }, { center.x - radius, center.y + radius }
+			pointAt(-halfLength, -halfWidth), pointAt(halfLength, -halfWidth),
+			pointAt(halfLength, halfWidth), pointAt(-halfLength, -halfWidth),
+			pointAt(halfLength, halfWidth), pointAt(-halfLength, halfWidth)
 		};
 		const glm::vec2 uvs[6] = {
 			{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f },
@@ -243,7 +249,7 @@ public:
 			vertices[i * 4 + 2] = uvs[i].x;
 			vertices[i * 4 + 3] = uvs[i].y;
 		}
-		glUniform4f(glGetUniformLocation(program_, "uTint"), 1.0f, 1.0f, 1.0f, std::clamp(strength, 0.0f, 1.0f));
+		glUniform4f(glGetUniformLocation(program_, "uTint"), 1.0f, 1.0f, 1.0f, std::clamp(strength, 0.0f, 4.0f));
 		glUniform1i(glGetUniformLocation(program_, "uTextured"), 0);
 		glUniform1i(glGetUniformLocation(program_, "uMasked"), 0);
 		glUniform1i(glGetUniformLocation(program_, "uRadialGlow"), 1);

@@ -129,10 +129,12 @@ void main() {
 	if (uRadialGlow != 0) {
 		vec2 radialUv = vUv * 2.0 - 1.0;
 		float radiusSquared = dot(radialUv, radialUv);
-		float halo = exp(-radiusSquared * 5.5);
-		float whiteCore = exp(-radiusSquared * 28.0);
-		color.rgb = mix(vec3(1.0, 0.70, 0.10), vec3(1.0, 0.98, 0.84), whiteCore);
-		color.a *= halo;
+		float edgeFade = pow(max(0.0, 1.0 - radiusSquared), 0.75);
+		float halo = exp(-radiusSquared * 1.7) * edgeFade;
+		float whiteCore = exp(-radiusSquared * 11.0);
+		float intensity = color.a;
+		color.rgb = mix(vec3(1.0, 0.34, 0.025), vec3(1.0, 0.99, 0.88), whiteCore) * intensity;
+		color.a = halo;
 	}
 	if (color.a < 0.004) discard;
 	outColor = color;
