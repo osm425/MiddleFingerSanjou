@@ -236,6 +236,85 @@ static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, 
 	app.canvas.endClip();
 }
 
+// 3D 두 점 사이의 스파크 조각을 깊이 버퍼에 가려지는 얇은 사각형으로 그린다.
+static void drawDepthSpark(App& app, const glm::vec3& start, const glm::vec3& end,
+	const glm::mat4& viewProjection, float width, Tint color) {
+	glm::vec2 screenStart{}, screenEnd{};
+	float startDepth = 0.0f, endDepth = 0.0f;
+	if (!projectToDesign(start, viewProjection, screenStart, &startDepth)
+		|| !projectToDesign(end, viewProjection, screenEnd, &endDepth)) return;
+	const glm::vec2 direction = screenEnd - screenStart;
+	const float length = glm::length(direction);
+	if (length < 1.0f) return;
+	const glm::vec2 side(-direction.y / length * width * 0.5f,
+		direction.x / length * width * 0.5f);
+	const glm::vec2 a = screenStart + side;
+	const glm::vec2 b = screenEnd + side;
+	const glm::vec2 c = screenEnd - side;
+	const glm::vec2 d = screenStart - side;
+	const float depths[4] = { startDepth, endDepth, endDepth, startDepth };
+	app.canvas.filledQuadDepth(a, b, c, d, depths, color);
+}
+
+// 레바테인 6번 스킬의 베기 직전까지 지정 지점에 무텍스처 빛과 절차적 스파크를 만든다.
+static void drawLaevateinnSkill6FieldVfx(App& app, const CharacterPose& pose, float aspect,
+	const glm::vec3& center, const glm::vec3& towardEnemy) {
+	const float time = static_cast<float>(app.skillAnimation.elapsed);
+	const float pulse = 0.88f + 0.12f * std::sin(time * 10.0f);
+	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	const glm::vec3 cameraForward = glm::normalize(pose.rootPosition - cameraPosition);
+	glm::vec3 cameraRight = glm::cross(cameraForward, glm::vec3(0.0f, 1.0f, 0.0f));
+	if (glm::length(cameraRight) < 1e-5f) cameraRight = glm::vec3(1.0f, 0.0f, 0.0f);
+	cameraRight = glm::normalize(cameraRight);
+	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	glm::vec2 centerScreen{}, radiusEdgeScreen{};
+	float centerDepth = 0.0f;
+	if (!projectToDesign(center, viewProjection, centerScreen, &centerDepth)
+		|| !projectToDesign(center + cameraRight * 0.9f, viewProjection, radiusEdgeScreen)) return;
+	const float radius = glm::length(radiusEdgeScreen - centerScreen);
+	app.canvas.clipTo(MODEL_VIEW_RECT);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	glDepthMask(GL_FALSE);
+	app.canvas.radialGlowDepth(centerScreen, radius, radius, 0.0f, centerDepth, 2.6f * pulse);
+
+	glm::vec3 forward = towardEnemy;
+	forward.y = 0.0f;
+	if (glm::length(forward) < 1e-5f) forward = glm::vec3(0.0f, 0.0f, 1.0f);
+	forward = glm::normalize(forward);
+	const glm::vec3 side = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), forward));
+	constexpr int sparkCount = 16;
+	constexpr float sparkCycle = 0.78f;
+	for (int i = 0; i < sparkCount; ++i) {
+		const float phaseTime = time * 2.2f + i * 0.11f;
+		const float age = std::fmod(phaseTime, sparkCycle);
+		const float life = age / 0.62f;
+		if (life >= 1.0f) continue;
+		const int cycle = static_cast<int>(phaseTime / sparkCycle);
+		const float angle = i * 2.39996323f + cycle * 0.73f;
+		const glm::vec3 radial = side * std::cos(angle) + glm::vec3(0.0f, 1.0f, 0.0f) * std::sin(angle);
+		const glm::vec3 velocity = radial * (1.20f + 0.80f * std::sin(i * 1.31f))
+			+ forward * (0.28f * std::cos(angle));
+		const glm::vec3 origin = center + radial * 0.14f;
+		const glm::vec3 sparkHead = origin + velocity * age;
+		const glm::vec3 sparkTail = sparkHead - velocity * (0.10f + 0.10f * (1.0f - life));
+		const int alpha = static_cast<int>(255.0f * pulse * (1.0f - life));
+		const Tint sparkColor = (i % 3 == 0)
+			? rgba(255, 250, 220, alpha)
+			: rgba(255, 138 + (i % 2) * 65, 24, alpha);
+		drawDepthSpark(app, sparkTail, sparkHead, viewProjection, 2.0f + 1.6f * (1.0f - life), sparkColor);
+		glm::vec2 sparkScreen{};
+		float sparkDepth = 0.0f;
+		if (projectToDesign(sparkHead, viewProjection, sparkScreen, &sparkDepth)) {
+			app.canvas.radialGlowDepth(sparkScreen, 3.5f, 3.5f, 0.0f, sparkDepth, 0.8f * (1.0f - life));
+		}
+	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_DEPTH_TEST);
+	app.canvas.endClip();
+}
+
 // 스킬 중 실제 검 움직임이 발생한 프레임의 손잡이·검끝 좌표를 저장한다.
 static void recordSkillSwordTrail(App& app, const ObjModel& sword, const glm::mat4& swordTransform) {
 	if (!skillAnimationActive(app)) return;
@@ -572,6 +651,17 @@ void drawMainScreen(App& app, double now) {
 		if (showLaevateinnSkill6ChargeGlow) {
 			drawLaevateinnSkill6ChargeGlow(app, pose, aspect,
 				laevateinnSkill6ChargeBase, laevateinnSkill6ChargeTip, laevateinnSkill6ChargeProgress);
+		}
+		if (skillAnimationActive(app) && app.skillAnimation.swordStageAtStart == 3
+			&& app.skillAnimation.skillIndex == 5
+			&& app.skillAnimation.elapsed < app.skillAnimation.lungeDuration + 2.0) {
+			glm::vec3 towardEnemy = app.enemyPosition - app.characterPose.rootPosition;
+			towardEnemy.y = 0.0f;
+			if (glm::length(towardEnemy) < 1e-5f) towardEnemy = glm::vec3(0.0f, 0.0f, 1.0f);
+			towardEnemy = glm::normalize(towardEnemy);
+			const glm::vec3 fieldCenter = app.enemyPosition
+				- towardEnemy * (LAEVATEINN_SKILL6_KIRA_FORWARD_OFFSET * 0.25f);
+			drawLaevateinnSkill6FieldVfx(app, pose, aspect, fieldCenter, towardEnemy);
 		}
 		if (skillAnimationActive(app) && app.skillAnimation.swordStageAtStart == 3
 			&& app.skillAnimation.skillIndex == 5 && app.skillAnimation.elapsed >= app.skillAnimation.lungeDuration + 2.0
