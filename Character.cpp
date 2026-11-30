@@ -192,6 +192,55 @@ static void drawSwordSmokeParticles(App& app, const CharacterPose& pose, float a
 	app.canvas.endClip();
 }
 
+// 레바테인 6번 준비 동작에서 텍스처 없는 가우시안 광원을 검날 주변의 3D 좌표에 분산한다.
+static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, float aspect,
+	const glm::vec3& bladeBase, const glm::vec3& bladeTip, float chargeProgress) {
+	const glm::vec3 bladeAxisVector = bladeTip - bladeBase;
+	if (glm::length(bladeAxisVector) < 1e-5f) return;
+	const glm::vec3 bladeAxis = glm::normalize(bladeAxisVector);
+	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	const glm::vec3 cameraForward = glm::normalize(pose.rootPosition - cameraPosition);
+	glm::vec3 cameraRight = glm::cross(cameraForward, glm::vec3(0.0f, 1.0f, 0.0f));
+	if (glm::length(cameraRight) < 1e-5f) cameraRight = glm::vec3(1.0f, 0.0f, 0.0f);
+	cameraRight = glm::normalize(cameraRight);
+	glm::vec3 radialAxis = glm::cross(bladeAxis, cameraForward);
+	if (glm::length(radialAxis) < 1e-5f) radialAxis = glm::cross(bladeAxis, glm::vec3(0.0f, 1.0f, 0.0f));
+	if (glm::length(radialAxis) < 1e-5f) radialAxis = glm::vec3(1.0f, 0.0f, 0.0f);
+	radialAxis = glm::normalize(radialAxis);
+	const glm::vec3 secondRadialAxis = glm::normalize(glm::cross(bladeAxis, radialAxis));
+	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	const float charge = 0.72f + 0.28f * chargeProgress;
+	const float time = static_cast<float>(app.skillAnimation.elapsed);
+	app.canvas.clipTo(MODEL_VIEW_RECT);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	glDepthMask(GL_FALSE);
+	constexpr int glowSampleCount = 13;
+	for (int i = 0; i < glowSampleCount; ++i) {
+		const float alongBlade = 0.12f + 0.76f * (static_cast<float>(i) / (glowSampleCount - 1));
+		const float orbit = time * (2.2f + 0.35f * (i % 3)) + i * 2.39996323f;
+		const float orbitRadius = 0.08f + 0.10f * (0.5f + 0.5f * std::sin(time * 4.0f + i));
+		const glm::vec3 radial = radialAxis * std::cos(orbit) + secondRadialAxis * std::sin(orbit);
+		const glm::vec3 center = bladeBase + bladeAxisVector * alongBlade + radial * orbitRadius;
+		const float flicker = 0.82f + 0.18f * std::sin(time * 8.0f + i * 1.7f);
+		const float haloWorldRadius = (0.38f + 0.16f * charge) * (0.88f + 0.12f * flicker);
+		const float coreWorldRadius = haloWorldRadius * 0.42f;
+		glm::vec2 centerScreen{}, haloEdgeScreen{}, coreEdgeScreen{};
+		float depth = 0.0f;
+		if (!projectToDesign(center, viewProjection, centerScreen, &depth)
+			|| !projectToDesign(center + cameraRight * haloWorldRadius, viewProjection, haloEdgeScreen)
+			|| !projectToDesign(center + cameraRight * coreWorldRadius, viewProjection, coreEdgeScreen)) continue;
+		const float haloRadius = glm::length(haloEdgeScreen - centerScreen);
+		const float coreRadius = glm::length(coreEdgeScreen - centerScreen);
+		app.canvas.radialGlowDepth(centerScreen, haloRadius, depth, 0.30f * charge * flicker);
+		app.canvas.radialGlowDepth(centerScreen, coreRadius, depth, 0.72f * charge * flicker);
+	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_DEPTH_TEST);
+	app.canvas.endClip();
+}
+
 // 스킬 중 실제 검 움직임이 발생한 프레임의 손잡이·검끝 좌표를 저장한다.
 static void recordSkillSwordTrail(App& app, const ObjModel& sword, const glm::mat4& swordTransform) {
 	if (!skillAnimationActive(app)) return;
@@ -361,6 +410,10 @@ void drawMainScreen(App& app, double now) {
 	Canvas& canvas = app.canvas;
 	updateSwordSmokeParticles(app, now);
 	canvas.rect(0, 0, 1280, 720, rgba(9, 10, 15));
+	bool showLaevateinnSkill6ChargeGlow = false;
+	glm::vec3 laevateinnSkill6ChargeBase{};
+	glm::vec3 laevateinnSkill6ChargeTip{};
+	float laevateinnSkill6ChargeProgress = 0.0f;
 	if (app.model.loaded()) {
 		canvas.begin3D(MODEL_VIEW_RECT);
 		const float aspect = MODEL_VIEW_RECT.w / MODEL_VIEW_RECT.h;
@@ -464,6 +517,19 @@ void drawMainScreen(App& app, double now) {
 					: backSwordTransform(sword, torsoTransform);
 				sword.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, swordTransform);
 				emitSwordSmokeParticle(app, sword, swordTransform, app.swordStage);
+				const double chargeStart = app.skillAnimation.lungeDuration + 0.25;
+				const double chargeEnd = app.skillAnimation.lungeDuration + 2.0;
+				if (handHeldSkill && laevateinnAnimation && app.skillAnimation.skillIndex == 5
+					&& app.skillAnimation.elapsed >= chargeStart && app.skillAnimation.elapsed < chargeEnd) {
+					const glm::vec3 chargeBase = transformPoint(swordTransform,
+						sword.swordGripAnchor() + glm::vec3(0.0f, 0.35f, 0.0f));
+					const glm::vec3 chargeTip = transformPoint(swordTransform, sword.upperOriginAnchor());
+					laevateinnSkill6ChargeBase = chargeBase;
+					laevateinnSkill6ChargeTip = chargeTip;
+					showLaevateinnSkill6ChargeGlow = true;
+					laevateinnSkill6ChargeProgress = std::clamp(static_cast<float>(
+						(app.skillAnimation.elapsed - chargeStart) / (chargeEnd - chargeStart)), 0.0f, 1.0f);
+				}
 				if (handHeldSkill && skillAnimationActive(app)) {
 					recordSkillSwordTrail(app, sword, swordTransform);
 				}
@@ -508,6 +574,10 @@ void drawMainScreen(App& app, double now) {
 		canvas.end3D();
 		drawSkillSwordTrail(app, pose, aspect);
 		drawSwordSmokeParticles(app, pose, aspect);
+		if (showLaevateinnSkill6ChargeGlow) {
+			drawLaevateinnSkill6ChargeGlow(app, pose, aspect,
+				laevateinnSkill6ChargeBase, laevateinnSkill6ChargeTip, laevateinnSkill6ChargeProgress);
+		}
 		if (skillAnimationActive(app) && app.skillAnimation.swordStageAtStart == 3
 			&& app.skillAnimation.skillIndex == 5 && app.skillAnimation.elapsed >= app.skillAnimation.lungeDuration + 2.0
 			&& app.skillAnimation.elapsed < app.skillAnimation.lungeDuration + 2.45) {

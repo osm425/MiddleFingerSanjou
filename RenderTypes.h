@@ -118,6 +118,7 @@ uniform sampler2D uMaskTexture;
 uniform vec4 uTint;
 uniform int uTextured;
 uniform int uMasked;
+uniform int uRadialGlow;
 uniform vec2 uMaskScale;
 uniform vec2 uMaskOffset;
 out vec4 outColor;
@@ -125,6 +126,14 @@ void main() {
 	vec4 color = uTint;
 	if (uTextured != 0) color *= texture(uTexture, vUv);
 	if (uMasked != 0) color.a *= texture(uMaskTexture, vUv * uMaskScale + uMaskOffset).a;
+	if (uRadialGlow != 0) {
+		vec2 radialUv = vUv * 2.0 - 1.0;
+		float radiusSquared = dot(radialUv, radialUv);
+		float halo = exp(-radiusSquared * 5.5);
+		float whiteCore = exp(-radiusSquared * 28.0);
+		color.rgb = mix(vec3(1.0, 0.70, 0.10), vec3(1.0, 0.98, 0.84), whiteCore);
+		color.a *= halo;
+	}
 	if (color.a < 0.004) discard;
 	outColor = color;
 }

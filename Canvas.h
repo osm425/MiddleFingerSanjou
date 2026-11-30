@@ -45,6 +45,7 @@ public:
 		glUniform1i(glGetUniformLocation(program_, "uMaskTexture"), 1);
 		glUniform1i(glGetUniformLocation(program_, "uVertexDepth"), 0);
 		glUniform1i(glGetUniformLocation(program_, "uUniformVertexDepth"), 0);
+		glUniform1i(glGetUniformLocation(program_, "uRadialGlow"), 0);
 		glBindVertexArray(vao_);
 	}
 
@@ -220,6 +221,45 @@ public:
 		}
 		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
 		glDrawArrays(GL_TRIANGLES, 0, 6);
+		glUniform1i(glGetUniformLocation(program_, "uUniformVertexDepth"), 0);
+	}
+
+	// 텍스처 없이 가우시안 색상 감쇠를 적용한 3D 깊이 빌보드 광원을 그린다.
+	void radialGlowDepth(const glm::vec2& center, float radius, float depth, float strength) {
+		if (radius <= 0.0f || strength <= 0.0f) return;
+		const glm::vec2 points[6] = {
+			{ center.x - radius, center.y - radius }, { center.x + radius, center.y - radius },
+			{ center.x + radius, center.y + radius }, { center.x - radius, center.y - radius },
+			{ center.x + radius, center.y + radius }, { center.x - radius, center.y + radius }
+		};
+		const glm::vec2 uvs[6] = {
+			{ 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f },
+			{ 0.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }
+		};
+		float vertices[24]{};
+		for (int i = 0; i < 6; ++i) {
+			vertices[i * 4] = offsetX_ + points[i].x * scale_;
+			vertices[i * 4 + 1] = offsetY_ + points[i].y * scale_;
+			vertices[i * 4 + 2] = uvs[i].x;
+			vertices[i * 4 + 3] = uvs[i].y;
+		}
+		glUniform4f(glGetUniformLocation(program_, "uTint"), 1.0f, 1.0f, 1.0f, std::clamp(strength, 0.0f, 1.0f));
+		glUniform1i(glGetUniformLocation(program_, "uTextured"), 0);
+		glUniform1i(glGetUniformLocation(program_, "uMasked"), 0);
+		glUniform1i(glGetUniformLocation(program_, "uRadialGlow"), 1);
+		glUniform1i(glGetUniformLocation(program_, "uVertexDepth"), 0);
+		glUniform1i(glGetUniformLocation(program_, "uUniformVertexDepth"), 1);
+		glUniform1f(glGetUniformLocation(program_, "uQuadDepth"), depth);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+		if (sizeof(vertices) > bufferCapacity_) {
+			glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), nullptr, GL_DYNAMIC_DRAW);
+			bufferCapacity_ = sizeof(vertices);
+		}
+		glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+		glDrawArrays(GL_TRIANGLES, 0, 6);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glUniform1i(glGetUniformLocation(program_, "uRadialGlow"), 0);
 		glUniform1i(glGetUniformLocation(program_, "uUniformVertexDepth"), 0);
 	}
 
