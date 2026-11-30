@@ -707,6 +707,54 @@ double skillAnimationSeconds(int skillIndex, int swordStage) {
 	return total + frameSequenceDuration(sealedSkillFrames()[skillIndex]);
 }
 
+// 검 단계와 스킬에 지정된 오른발 동작 프레임인지 확인해 정지 시점 이펙트를 허용한다.
+bool rightFootHexEffectActive(int skillIndex, int swordStage, double elapsed, double postThrowDashEnd) {
+	if (swordStage < 0 || swordStage > 3 || skillIndex < 0 || skillIndex >= 6) return false;
+	std::array<size_t, 4> effectFrames{};
+	size_t effectFrameCount = 0;
+	const std::vector<SkillFrame>* frames = nullptr;
+	if (swordStage == 3) {
+		frames = &laevateinnSkillFrames()[skillIndex];
+		switch (skillIndex) {
+		case 0: effectFrames = { 1, 0, 0, 0 }; effectFrameCount = 1; break;
+		case 1: effectFrames = { 1, 3, 5, 0 }; effectFrameCount = 3; break;
+		case 2: {
+			if (postThrowDashEnd < 0.0) return false;
+			// 검을 던진 뒤 검 위치로 날아가는 첫 돌진이 끝난 직후에만 생성한다.
+			constexpr double postDashEffectWindow = 0.2;
+			return elapsed >= postThrowDashEnd && elapsed < postThrowDashEnd + postDashEffectWindow;
+		}
+		default: return false;
+		}
+	}
+	else {
+		frames = &sealedSkillFrames()[skillIndex];
+		switch (skillIndex) {
+		case 0: effectFrames = { 1, 3, 0, 0 }; effectFrameCount = 2; break;
+		case 2: effectFrames = { 1, 3, 5, 7 }; effectFrameCount = 4; break;
+		case 3: effectFrames = { 1, 3, 0, 0 }; effectFrameCount = 2; break;
+		case 4: effectFrames = { 1, 3, 0, 0 }; effectFrameCount = 2; break;
+		default: return false;
+		}
+	}
+	for (size_t i = 0; i < effectFrameCount; ++i) {
+		const size_t frameIndex = effectFrames[i];
+		if (frameIndex >= frames->size()) continue;
+		const double start = frameStartTime(*frames, frameIndex);
+		if (elapsed >= start && elapsed < start + (*frames)[frameIndex].duration) return true;
+	}
+	return false;
+}
+
+// 3번 스킬의 첫 rightLegStompAndLeftKneel 프레임에는 남아 있는 발 이펙트도 출력하지 않는다.
+bool rightFootHexEffectSuppressed(int skillIndex, int swordStage, double elapsed) {
+	if (skillIndex != 2 || swordStage < 0 || swordStage > 2) return false;
+	const std::vector<SkillFrame>& frames = sealedSkillFrames()[skillIndex];
+	constexpr size_t firstStompFrame = 4;
+	const double start = frameStartTime(frames, firstStompFrame);
+	return elapsed >= start && elapsed < start + frames[firstStompFrame].duration;
+}
+
 // 스킬 애니메이션 재생 슬롯이 활성 상태인지 확인한다.
 bool skillAnimationActive(const App& app) {
 	return app.skillAnimation.skillIndex >= 0;

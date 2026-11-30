@@ -133,7 +133,7 @@ void main() {
 		float halo = exp(-radiusSquared * 1.7) * edgeFade;
 		float whiteCore = exp(-radiusSquared * 11.0);
 		float intensity = color.a;
-		color.rgb = mix(vec3(1.0, 0.34, 0.025), vec3(1.0, 0.99, 0.88), whiteCore) * intensity;
+		color.rgb = mix(color.rgb, vec3(1.0, 0.99, 0.88), whiteCore) * intensity;
 		color.a = halo;
 	}
 	if (color.a < 0.004) discard;

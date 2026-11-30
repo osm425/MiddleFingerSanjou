@@ -108,6 +108,39 @@ public:
 		glUniform1i(vertexDepthLocation, 0);
 	}
 
+	// 깊이 검사를 유지하면서 여러 투명 사각형을 한 번의 드로우 호출로 채운다.
+	void filledQuadsDepth(const glm::vec2* corners, const float* depths, size_t quadCount, Tint color) {
+		if (!corners || !depths || quadCount == 0) return;
+		constexpr int triangleCorners[6] = { 0, 1, 2, 0, 2, 3 };
+		std::vector<float> vertices;
+		vertices.reserve(quadCount * 6 * 4);
+		for (size_t quad = 0; quad < quadCount; ++quad) {
+			for (int vertex = 0; vertex < 6; ++vertex) {
+				const int corner = triangleCorners[vertex];
+				const size_t source = quad * 4 + static_cast<size_t>(corner);
+				vertices.push_back(offsetX_ + corners[source].x * scale_);
+				vertices.push_back(offsetY_ + corners[source].y * scale_);
+				vertices.push_back(depths[source]);
+				vertices.push_back(0.0f);
+			}
+		}
+		glUniform4f(glGetUniformLocation(program_, "uTint"), color.r, color.g, color.b, color.a);
+		glUniform1i(glGetUniformLocation(program_, "uTextured"), 0);
+		glUniform1i(glGetUniformLocation(program_, "uMasked"), 0);
+		glUniform1i(glGetUniformLocation(program_, "uRadialGlow"), 0);
+		const GLint vertexDepthLocation = glGetUniformLocation(program_, "uVertexDepth");
+		glUniform1i(vertexDepthLocation, 1);
+		const GLsizeiptr byteCount = static_cast<GLsizeiptr>(vertices.size() * sizeof(float));
+		glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+		if (static_cast<size_t>(byteCount) > bufferCapacity_) {
+			glBufferData(GL_ARRAY_BUFFER, byteCount, nullptr, GL_DYNAMIC_DRAW);
+			bufferCapacity_ = static_cast<size_t>(byteCount);
+		}
+		glBufferSubData(GL_ARRAY_BUFFER, 0, byteCount, vertices.data());
+		glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(vertices.size() / 4));
+		glUniform1i(vertexDepthLocation, 0);
+	}
+
 	// 두 점을 잇는 두께 있는 선을 사각형 삼각형으로 그린다.
 	void line(float x1, float y1, float x2, float y2, float width, Tint color) {
 		const float dx = x2 - x1;
@@ -226,7 +259,7 @@ public:
 
 	// 텍스처 없이 가우시안 색상 감쇠를 적용한 3D 깊이 빌보드 광원을 그린다.
 	void radialGlowDepth(const glm::vec2& center, float halfLength, float halfWidth,
-		float angle, float depth, float strength) {
+		float angle, float depth, float strength, const glm::vec3& outerColor) {
 		if (halfLength <= 0.0f || halfWidth <= 0.0f || strength <= 0.0f) return;
 		const glm::vec2 axis(std::cos(angle), std::sin(angle));
 		const glm::vec2 side(-axis.y, axis.x);
@@ -249,7 +282,8 @@ public:
 			vertices[i * 4 + 2] = uvs[i].x;
 			vertices[i * 4 + 3] = uvs[i].y;
 		}
-		glUniform4f(glGetUniformLocation(program_, "uTint"), 1.0f, 1.0f, 1.0f, std::clamp(strength, 0.0f, 4.0f));
+		glUniform4f(glGetUniformLocation(program_, "uTint"), outerColor.r, outerColor.g, outerColor.b,
+			std::clamp(strength, 0.0f, 4.0f));
 		glUniform1i(glGetUniformLocation(program_, "uTextured"), 0);
 		glUniform1i(glGetUniformLocation(program_, "uMasked"), 0);
 		glUniform1i(glGetUniformLocation(program_, "uRadialGlow"), 1);

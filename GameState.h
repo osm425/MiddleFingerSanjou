@@ -68,6 +68,16 @@ struct SwordSmokeParticle {
 	int textureIndex = 0;
 };
 
+// 오른발 위치에서 생성되어 커졌다가 사라지는 무텍스처 16각형 이펙트를 보관한다.
+struct RightFootHexEffect {
+	glm::vec3 position{ 0.0f };
+	glm::vec3 localXAxis{ 1.0f, 0.0f, 0.0f };
+	glm::vec3 localYAxis{ 0.0f, 1.0f, 0.0f };
+	glm::vec3 localZAxis{ 0.0f, 0.0f, 1.0f };
+	float height = 1.0f;
+	double startedAt = 0.0;
+};
+
 // 시간에 따라 시작 위치에서 목표 위치로 부드럽게 이동하는 구간이다.
 struct SmoothMovementSegment {
 	bool active = false;
@@ -137,6 +147,11 @@ struct App {
 	std::array<Texture, 4> skillBackgrounds{};
 	std::array<Texture, 3> swordSmokeTextures{};
 	std::vector<SwordSmokeParticle> swordSmokeParticles;
+	std::vector<RightFootHexEffect> rightFootHexEffects;
+	glm::vec3 previousRightFootHexLocalFootPosition{ 0.0f };
+	glm::vec3 previousRightFootHexLocalLegDirection{ 0.0f, -1.0f, 0.0f };
+	bool hasPreviousRightFootHexPose = false;
+	bool rightFootHexStationaryTriggered = false;
 	std::array<uint64_t, 4> swordSmokeSpawnCounts{};
 	double swordSmokeLastUpdateAt = -1.0;
 	double swordSmokeEmissionAccumulator = 0.0;
@@ -247,6 +262,8 @@ void stopSoundEffectPlayback(App& app);
 // 스킬 애니메이션 시간·검 궤적과 캐릭터 화면 출력 함수를 선언한다.
 double skillCooldownSeconds(int swordStage, int skillIndex);
 double skillAnimationSeconds(int skillIndex, int swordStage);
+bool rightFootHexEffectActive(int skillIndex, int swordStage, double elapsed, double postThrowDashEnd);
+bool rightFootHexEffectSuppressed(int skillIndex, int swordStage, double elapsed);
 double laevateinnSkill3ThrowTime();
 double laevateinnSkill3KickStartTime();
 double laevateinnSkill3RetrievalTime();

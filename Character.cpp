@@ -230,7 +230,7 @@ static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, 
 	glDepthFunc(GL_LESS);
 	glDepthMask(GL_FALSE);
 	app.canvas.radialGlowDepth(centerScreen, halfLength, halfWidth, angle, depth,
-		3.2f * charge * pulse);
+		3.2f * charge * pulse, glm::vec3(1.0f, 0.035f, 0.015f));
 	glDepthMask(GL_TRUE);
 	glDisable(GL_DEPTH_TEST);
 	app.canvas.endClip();
@@ -277,7 +277,8 @@ static void drawLaevateinnSkill6FieldVfx(App& app, const CharacterPose& pose, fl
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LESS);
 	glDepthMask(GL_FALSE);
-	app.canvas.radialGlowDepth(centerScreen, radius, radius, 0.0f, centerDepth, 2.6f * pulse);
+	app.canvas.radialGlowDepth(centerScreen, radius, radius, 0.0f, centerDepth, 2.6f * pulse,
+		glm::vec3(1.0f, 0.34f, 0.025f));
 
 	glm::vec3 forward = towardEnemy;
 	forward.y = 0.0f;
@@ -307,9 +308,64 @@ static void drawLaevateinnSkill6FieldVfx(App& app, const CharacterPose& pose, fl
 		glm::vec2 sparkScreen{};
 		float sparkDepth = 0.0f;
 		if (projectToDesign(sparkHead, viewProjection, sparkScreen, &sparkDepth)) {
-			app.canvas.radialGlowDepth(sparkScreen, 3.5f, 3.5f, 0.0f, sparkDepth, 0.8f * (1.0f - life));
+			app.canvas.radialGlowDepth(sparkScreen, 3.5f, 3.5f, 0.0f, sparkDepth,
+				0.8f * (1.0f - life), glm::vec3(1.0f, 0.34f, 0.025f));
 		}
 	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_DEPTH_TEST);
+	app.canvas.endClip();
+}
+
+// 오른발을 중심으로 윗면·아랫면 없이 16개의 확장 측면만 그려 커지고 사라지는 이펙트를 만든다.
+static void drawRightFootHexEffect(App& app, float aspect, const glm::vec3& cameraTarget,
+	const glm::vec3& footPosition, const glm::vec3& localXAxis,
+	const glm::vec3& localYAxis, const glm::vec3& localZAxis, float height, double age) {
+	constexpr float effectLifetime = 0.72f;
+	if (age < 0.0 || age >= effectLifetime) return;
+	const float progress = static_cast<float>(age / effectLifetime);
+	const float radius = 0.18f + 1.22f * progress;
+	const float bottomRadius = radius * 0.68f;
+	const int alpha = static_cast<int>(150.0f * std::pow(1.0f - progress, 1.35f));
+	const glm::vec3 bottomCenter = footPosition + localYAxis * 0.02f;
+	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
+		* sceneViewMatrix(cameraTarget, app.cameraYaw, app.cameraPitch);
+	std::vector<glm::vec2> allCorners;
+	std::vector<float> allDepths;
+	allCorners.reserve(16 * 4);
+	allDepths.reserve(16 * 4);
+	app.canvas.clipTo(MODEL_VIEW_RECT);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	glDepthMask(GL_FALSE);
+	for (int side = 0; side < 16; ++side) {
+		const float angleA = 6.28318530718f * static_cast<float>(side) / 16.0f;
+		const float angleB = 6.28318530718f * static_cast<float>(side + 1) / 16.0f;
+		const glm::vec3 radialA = localXAxis * std::cos(angleA) + localZAxis * std::sin(angleA);
+		const glm::vec3 radialB = localXAxis * std::cos(angleB) + localZAxis * std::sin(angleB);
+		const glm::vec3 bottomA = bottomCenter + radialA * bottomRadius;
+		const glm::vec3 bottomB = bottomCenter + radialB * bottomRadius;
+		const glm::vec3 topA = bottomCenter + radialA * radius + localYAxis * height;
+		const glm::vec3 topB = bottomCenter + radialB * radius + localYAxis * height;
+		const glm::vec3 worldCorners[4] = { bottomA, bottomB, topB, topA };
+		glm::vec2 screenCorners[4]{};
+		float depths[4]{};
+		bool visible = true;
+		for (int corner = 0; corner < 4; ++corner) {
+			if (!projectToDesign(worldCorners[corner], viewProjection, screenCorners[corner], &depths[corner])) {
+				visible = false;
+				break;
+			}
+		}
+		if (visible) {
+			for (int corner = 0; corner < 4; ++corner) {
+				allCorners.push_back(screenCorners[corner]);
+				allDepths.push_back(depths[corner]);
+			}
+		}
+	}
+	app.canvas.filledQuadsDepth(allCorners.data(), allDepths.data(), allCorners.size() / 4,
+		rgba(255, 255, 255, alpha));
 	glDepthMask(GL_TRUE);
 	glDisable(GL_DEPTH_TEST);
 	app.canvas.endClip();
@@ -483,6 +539,11 @@ static void drawFieldBookshelfWalls(App& app, float aspect, const glm::vec3& cam
 void drawMainScreen(App& app, double now) {
 	Canvas& canvas = app.canvas;
 	updateSwordSmokeParticles(app, now);
+	app.rightFootHexEffects.erase(std::remove_if(app.rightFootHexEffects.begin(), app.rightFootHexEffects.end(),
+		[now](const RightFootHexEffect& effect) {
+			const double age = now - effect.startedAt;
+			return age < 0.0 || age >= 0.72;
+		}), app.rightFootHexEffects.end());
 	canvas.rect(0, 0, 1280, 720, rgba(9, 10, 15));
 	bool showLaevateinnSkill6ChargeGlow = false;
 	glm::vec3 laevateinnSkill6ChargeBase{};
@@ -646,6 +707,40 @@ void drawMainScreen(App& app, double now) {
 		app.leftFoot.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftLowerLeg);
 		app.rightFoot.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, rightLowerLeg);
 		canvas.end3D();
+		const bool rightFootEffectActionActive = app.screen == Screen::Main
+			&& skillAnimationActive(app)
+			&& rightFootHexEffectActive(app.skillAnimation.skillIndex,
+				app.skillAnimation.swordStageAtStart, app.skillAnimation.elapsed,
+				app.skillAnimation.lungeDistance > 0.0f
+					? app.skillAnimation.lungeStart + app.skillAnimation.lungeDuration : -1.0);
+		const bool suppressRightFootHexEffect = skillAnimationActive(app)
+			&& rightFootHexEffectSuppressed(app.skillAnimation.skillIndex,
+				app.skillAnimation.swordStageAtStart, app.skillAnimation.elapsed);
+		if (suppressRightFootHexEffect) app.rightFootHexEffects.clear();
+		const glm::vec3 rightFootLocalLegDirection = glm::normalize(pose.rightKnee - pose.rightFootBase);
+		const bool rightFootPoseChanged = !app.hasPreviousRightFootHexPose
+			|| glm::length(pose.rightFootBase - app.previousRightFootHexLocalFootPosition) > 0.002f
+			|| glm::length(rightFootLocalLegDirection - app.previousRightFootHexLocalLegDirection) > 0.002f;
+		if (!rightFootEffectActionActive || rightFootPoseChanged) {
+			app.rightFootHexStationaryTriggered = false;
+		}
+		if (rightFootEffectActionActive && !rightFootPoseChanged && !app.rightFootHexStationaryTriggered) {
+			if (app.rightFootHexEffects.size() >= 96) app.rightFootHexEffects.erase(app.rightFootHexEffects.begin());
+			app.rightFootHexEffects.push_back({ rightFootBase,
+				glm::normalize(glm::vec3(rightLowerLeg[0])),
+				glm::normalize(glm::vec3(rightLowerLeg[1])),
+				glm::normalize(glm::vec3(rightLowerLeg[2])),
+				app.rightFoot.localExtent().y * glm::length(glm::vec3(rightLowerLeg[1])), now });
+			app.rightFootHexStationaryTriggered = true;
+		}
+		app.previousRightFootHexLocalFootPosition = pose.rightFootBase;
+		app.previousRightFootHexLocalLegDirection = rightFootLocalLegDirection;
+		app.hasPreviousRightFootHexPose = true;
+		for (const RightFootHexEffect& effect : app.rightFootHexEffects) {
+			drawRightFootHexEffect(app, aspect, pose.rootPosition, effect.position,
+				effect.localXAxis, effect.localYAxis, effect.localZAxis,
+				effect.height, now - effect.startedAt);
+		}
 		drawSkillSwordTrail(app, pose, aspect);
 		drawSwordSmokeParticles(app, pose, aspect);
 		if (showLaevateinnSkill6ChargeGlow) {
