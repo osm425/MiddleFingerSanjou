@@ -39,7 +39,7 @@ GLFWwindow* createOpenGLWindow(int width, int height, const char* title) {
 
 // 프로그램 초기화, 게임 루프, 리소스 정리를 담당하는 진입 함수다.
 int WINAPI wWinMain(HINSTANCE , HINSTANCE, PWSTR, int) {
-	GLFWwindow* window = createOpenGLWindow(1280, 720, "Middle Finger Sanjou - UI Prototype");
+	GLFWwindow* window = createOpenGLWindow(1280, 720, "Middle Finger Sanjou");
 	if (!window) {
 		std::cerr << "Could not create the OpenGL window." << std::endl;
 		return -1;
