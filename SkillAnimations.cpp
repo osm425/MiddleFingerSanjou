@@ -568,6 +568,7 @@ SkillActionPose laevateinnSkill6Pose(double elapsed, double approachDuration) {
 		pose.rightLegPitch = -stride * 0.42f;
 		pose.leftKneeFlex = -std::max(0.0f, -stride) * 0.55f;
 		pose.rightKneeFlex = -std::max(0.0f, stride) * 0.55f;
+		pose.capeRotationX = 0.24f + 0.08f * std::sin(static_cast<float>(elapsed * 10.6814));
 		return pose;
 	}
 	if (elapsed < approachDuration + 0.25) {
