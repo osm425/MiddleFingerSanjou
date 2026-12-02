@@ -205,7 +205,8 @@ static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, 
 	cameraRight = glm::normalize(cameraRight);
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
 		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
-	const float charge = 0.92f + 0.08f * chargeProgress;
+	const float charge = std::log1p(9.0f * std::clamp(chargeProgress, 0.0f, 1.0f))
+		/ std::log(10.0f);
 	const float time = static_cast<float>(app.skillAnimation.elapsed);
 	const glm::vec3 center = (bladeBase + bladeTip) * 0.5f - cameraForward * 0.22f;
 	glm::vec2 centerScreen{}, bladeBaseScreen{}, bladeTipScreen{}, widthEdgeScreen{}, lengthEdgeScreen{};
