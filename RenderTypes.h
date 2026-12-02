@@ -40,7 +40,12 @@ static constexpr float CHARACTER_MOVE_SPEED = 2.8f;
 static glm::vec3 sceneCameraPosition(const glm::vec3& target, float yaw, float pitch) {
 	const float horizontal = SCENE_CAMERA_DISTANCE * std::cos(pitch);
 	const glm::vec3 offset(horizontal * std::sin(yaw), SCENE_CAMERA_DISTANCE * std::sin(pitch), horizontal * std::cos(yaw));
-	return target + offset;
+	glm::vec3 cameraPosition = target + offset;
+	const float wallLimit = FIELD_HALF_EXTENT - CAMERA_GROUND_CLEARANCE;
+	cameraPosition.x = std::clamp(cameraPosition.x, -wallLimit, wallLimit);
+	cameraPosition.z = std::clamp(cameraPosition.z, -wallLimit, wallLimit);
+	cameraPosition.y = std::max(cameraPosition.y, FIELD_Y + CAMERA_GROUND_CLEARANCE);
+	return cameraPosition;
 }
 
 // 카메라 위치와 목표점으로 장면의 view 행렬을 만든다.
