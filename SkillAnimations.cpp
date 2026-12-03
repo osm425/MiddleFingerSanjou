@@ -449,8 +449,11 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 	if (stage == 3 && skillIndex == 5) return; // Laevateinn 6 keeps its dedicated approach and hit timing.
 	if (stage == 3 && skillIndex == 2 && frameIndex >= 8) {
 		if (frameIndex == 8) {
-			glm::vec2 towardEnemy(app.enemyPosition.x - app.characterPose.rootPosition.x,
-				app.enemyPosition.z - app.characterPose.rootPosition.z);
+			// 투척 직전 좌표를 고정해 기존 거리·방향 계산과 발차기 목표의 기준점으로 쓴다.
+			animation.lungeOriginPosition = app.characterPose.rootPosition;
+			animation.lungeOriginCaptured = true;
+			glm::vec2 towardEnemy(app.enemyPosition.x - animation.lungeOriginPosition.x,
+				app.enemyPosition.z - animation.lungeOriginPosition.z);
 			if (glm::length(towardEnemy) > 1e-5f) {
 				towardEnemy = glm::normalize(towardEnemy);
 				app.characterPose.rootYaw = std::atan2(towardEnemy.x, towardEnemy.y);
@@ -458,9 +461,10 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 				animation.thrownSwordTarget.y = FIELD_Y + 3.0f;
 				animation.laevateinnSkill3TargetLocked = true;
 				animation.lungeDirection = glm::vec3(towardEnemy.x, 0.0f, towardEnemy.y);
-				const glm::vec2 toLockedTarget(animation.thrownSwordTarget.x - app.characterPose.rootPosition.x,
-					animation.thrownSwordTarget.z - app.characterPose.rootPosition.z);
+				const glm::vec2 toLockedTarget(animation.thrownSwordTarget.x - animation.lungeOriginPosition.x,
+					animation.thrownSwordTarget.z - animation.lungeOriginPosition.z);
 				animation.lungeDistance = std::max(0.0f, glm::length(toLockedTarget) - 3.4f);
+				animation.lungeTracksSwordTip = animation.lungeDistance > 0.0f;
 			}
 		}
 		return;
@@ -676,6 +680,37 @@ glm::mat4 alignPositiveY(const glm::vec3& direction) {
 	if (cosine < -0.999999f) return glm::rotate(glm::mat4(1.0f), 3.14159265f, glm::vec3(1.0f, 0.0f, 0.0f));
 	return glm::rotate(glm::mat4(1.0f), std::acos(cosine), glm::normalize(glm::cross(source, target)));
 }
+
+// 레바테인 3번 발차기 동안 투척 지점의 검 끝에 오른발이 닿는 캐릭터 목표 좌표를 구한다.
+static glm::vec3 laevateinnSkill3KickTarget(const App& app, const SkillAnimationState& animation) {
+	CharacterPose basePose = app.characterPose;
+	basePose.rootPosition = animation.lungeOriginCaptured
+		? animation.lungeOriginPosition : app.characterPose.rootPosition;
+	const SkillActionPose kickPose = poseAt(animation.skillIndex,
+		animation.lungeStart + animation.lungeDuration, animation.swordStageAtStart, animation.lungeDuration);
+	const CharacterPose posed = applyPose(basePose, kickPose);
+	const glm::vec3 rightFootAtKick = posed.rootPosition + rotateY(posed.rightFootBase, posed.rootYaw);
+
+	glm::vec3 swordGripEnd = animation.thrownSwordTarget;
+	const ObjModel& thrownSword = app.thrownSwordModels[3];
+	if (thrownSword.loaded()) {
+		glm::vec3 swordDirection = animation.thrownSwordPlanted
+			? animation.thrownSwordDirection
+			: glm::vec3(std::sin(basePose.rootYaw), 0.0f, std::cos(basePose.rootYaw));
+		if (glm::length(swordDirection) <= 1e-5f) swordDirection = glm::vec3(0.0f, 1.0f, 0.0f);
+		const glm::mat4 swordTransform = glm::translate(glm::mat4(1.0f), animation.thrownSwordTarget)
+			* alignPositiveY(swordDirection);
+		// 검 끝에서 손잡이 끝으로 로컬 y축을 따라 목표점을 옮긴다.
+		swordGripEnd = transformPoint(swordTransform, thrownSword.swordGripAnchor());
+	}
+
+	glm::vec3 target = basePose.rootPosition + (swordGripEnd - rightFootAtKick);
+	target.y = basePose.rootPosition.y;
+	const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+	target.x = std::clamp(target.x, -fieldLimit, fieldLimit);
+	target.z = std::clamp(target.z, -fieldLimit, fieldLimit);
+	return target;
+}
 }
 
 // 레바테인 3번에서 검이 손을 떠나는 프레임 시간을 반환한다.
@@ -811,14 +846,37 @@ void updateSkillAnimation(App& app, float deltaTime, double now) {
 		};
 		const double previousProgress = smoothProgress((previousElapsed - animation.lungeStart) / animation.lungeDuration);
 		const double currentProgress = smoothProgress((animation.elapsed - animation.lungeStart) / animation.lungeDuration);
-		const float stepDistance = animation.lungeDistance
-			* static_cast<float>(currentProgress - previousProgress);
-		if (stepDistance > 0.0f) {
-			glm::vec3 nextPosition = app.characterPose.rootPosition + animation.lungeDirection * stepDistance;
-			const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
-			nextPosition.x = std::clamp(nextPosition.x, -fieldLimit, fieldLimit);
-			nextPosition.z = std::clamp(nextPosition.z, -fieldLimit, fieldLimit);
-			app.characterPose.rootPosition = nextPosition;
+		if (animation.lungeTracksSwordTip) {
+			const bool lungeStarted = previousElapsed < animation.lungeStart
+				&& animation.elapsed >= animation.lungeStart;
+			const bool lungeInProgress = animation.elapsed >= animation.lungeStart
+				&& previousElapsed < animation.lungeStart + animation.lungeDuration;
+			if (lungeStarted) animation.lungeStartPosition = app.characterPose.rootPosition;
+			if (lungeInProgress) {
+				animation.lungeTargetPosition = laevateinnSkill3KickTarget(app, animation);
+				glm::vec3 nextPosition = animation.lungeStartPosition
+					+ (animation.lungeTargetPosition - animation.lungeStartPosition)
+					* static_cast<float>(currentProgress);
+				const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+				nextPosition.x = std::clamp(nextPosition.x, -fieldLimit, fieldLimit);
+				nextPosition.z = std::clamp(nextPosition.z, -fieldLimit, fieldLimit);
+				app.characterPose.rootPosition = nextPosition;
+				if (currentProgress >= 1.0) {
+					app.characterPose.rootPosition = animation.lungeTargetPosition;
+					animation.lungeTracksSwordTip = false;
+				}
+			}
+		}
+		else {
+			const float stepDistance = animation.lungeDistance
+				* static_cast<float>(currentProgress - previousProgress);
+			if (stepDistance > 0.0f) {
+				glm::vec3 nextPosition = app.characterPose.rootPosition + animation.lungeDirection * stepDistance;
+				const float fieldLimit = FIELD_HALF_EXTENT - CHARACTER_FIELD_MARGIN;
+				nextPosition.x = std::clamp(nextPosition.x, -fieldLimit, fieldLimit);
+				nextPosition.z = std::clamp(nextPosition.z, -fieldLimit, fieldLimit);
+				app.characterPose.rootPosition = nextPosition;
+			}
 		}
 	}
 	// 타격 시각에 적과의 거리를 확인해 피격 방향과 상태를 설정한다.

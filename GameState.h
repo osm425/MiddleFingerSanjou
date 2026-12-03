@@ -102,6 +102,11 @@ struct SkillAnimationState {
 	float lungeDistance = 0.0f;
 	double lungeStart = 0.0;
 	double lungeDuration = 0.0;
+	glm::vec3 lungeOriginPosition{ 0.0f };
+	glm::vec3 lungeStartPosition{ 0.0f };
+	glm::vec3 lungeTargetPosition{ 0.0f };
+	bool lungeTracksSwordTip = false;
+	bool lungeOriginCaptured = false;
 	bool enemyHitPending = false;
 	bool enemyHitResolved = false;
 	bool enemyHurtActive = false;
