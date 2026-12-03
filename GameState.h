@@ -188,6 +188,7 @@ struct App {
 	CharacterRig characterRig;
 	float cameraYaw = 0.25f;
 	float cameraPitch = 0.43f;
+	float cameraDistance = SCENE_CAMERA_DISTANCE;
 	bool cameraDragging = false;
 	float lastCameraDragX = 0.0f;
 	float lastCameraDragY = 0.0f;
@@ -245,6 +246,7 @@ void cancelReturnConfirmation(App& app, double now);
 void cursorToDesign(App& app, double x, double y, float& designX, float& designY);
 void keyCallback(GLFWwindow* window, int key, int scancode, int action, int mods);
 void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods);
+void scrollCallback(GLFWwindow* window, double xOffset, double yOffset);
 void cursorPositionCallback(GLFWwindow* window, double x, double y);
 // 매 프레임 이동·애니메이션 갱신 및 오디오 재생 제어를 제공한다.
 void updateCharacterMovement(App& app, float deltaTime);

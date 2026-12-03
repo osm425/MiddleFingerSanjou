@@ -29,7 +29,7 @@ void drawLaevateinnSkill6SlashEffect(App& app, const CharacterPose& pose, float 
 	const glm::vec3 slashStart = slashCenter - side * 2.65f;
 	const glm::vec3 slashEnd = slashCenter + side * 2.65f;
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	glm::vec2 screenStart{}, screenEnd{};
 	if (!projectToDesign(slashStart, viewProjection, screenStart)
 		|| !projectToDesign(slashEnd, viewProjection, screenEnd)) return;

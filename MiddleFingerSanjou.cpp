@@ -179,6 +179,7 @@ int WINAPI wWinMain(HINSTANCE , HINSTANCE, PWSTR, int) {
 	glfwSetWindowUserPointer(window, &app);
 	glfwSetKeyCallback(window, keyCallback);
 	glfwSetMouseButtonCallback(window, mouseButtonCallback);
+	glfwSetScrollCallback(window, scrollCallback);
 	glfwSetCursorPosCallback(window, cursorPositionCallback);
 	glfwSetFramebufferSizeCallback(window, framebufferCallback);
 

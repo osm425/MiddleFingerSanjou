@@ -732,7 +732,7 @@ bool rightFootHexEffectActive(int skillIndex, int swordStage, double elapsed, do
 		frames = &sealedSkillFrames()[skillIndex];
 		switch (skillIndex) {
 		case 0: effectFrames = { 1, 3, 0, 0 }; effectFrameCount = 2; break;
-		case 2: effectFrames = { 1, 3, 5, 7 }; effectFrameCount = 4; break;
+		case 2: effectFrames = { 1, 3, 5, 7 }; effectFrameCount = 4; break; // frame 7 is the only stomp; frame 4 is excluded.
 		case 3: effectFrames = { 1, 3, 0, 0 }; effectFrameCount = 2; break;
 		case 4: effectFrames = { 1, 3, 0, 0 }; effectFrameCount = 2; break;
 		default: return false;
@@ -742,7 +742,10 @@ bool rightFootHexEffectActive(int skillIndex, int swordStage, double elapsed, do
 		const size_t frameIndex = effectFrames[i];
 		if (frameIndex >= frames->size()) continue;
 		const double start = frameStartTime(*frames, frameIndex);
-		if (elapsed >= start && elapsed < start + (*frames)[frameIndex].duration) return true;
+		const double duration = (*frames)[frameIndex].duration;
+		// 목표 포즈로의 시작 블렌드가 끝난 뒤 안정된 동작에서만 생성한다.
+		const double poseBlendDuration = std::min(0.14, duration * 0.55);
+		if (elapsed >= start + poseBlendDuration && elapsed < start + duration) return true;
 	}
 	return false;
 }

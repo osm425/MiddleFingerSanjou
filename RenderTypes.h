@@ -29,6 +29,8 @@
 namespace fs = std::filesystem;
 
 static constexpr float SCENE_CAMERA_DISTANCE = 9.0f;
+static constexpr float SCENE_CAMERA_MIN_DISTANCE = 4.5f;
+static constexpr float SCENE_CAMERA_MAX_DISTANCE = 24.0f;
 static constexpr float SCENE_CAMERA_FOV = 38.0f;
 static constexpr float FIELD_Y = -3.27f;
 static constexpr float FIELD_HALF_EXTENT = 50.0f;
@@ -37,9 +39,10 @@ static constexpr float CHARACTER_FIELD_MARGIN = 4.0f;
 static constexpr float CHARACTER_MOVE_SPEED = 2.8f;
 
 // 카메라의 yaw·pitch와 목표점으로부터 월드 좌표 위치를 구한다.
-static glm::vec3 sceneCameraPosition(const glm::vec3& target, float yaw, float pitch) {
-	const float horizontal = SCENE_CAMERA_DISTANCE * std::cos(pitch);
-	const glm::vec3 offset(horizontal * std::sin(yaw), SCENE_CAMERA_DISTANCE * std::sin(pitch), horizontal * std::cos(yaw));
+static glm::vec3 sceneCameraPosition(const glm::vec3& target, float yaw, float pitch,
+	float distance = SCENE_CAMERA_DISTANCE) {
+	const float horizontal = distance * std::cos(pitch);
+	const glm::vec3 offset(horizontal * std::sin(yaw), distance * std::sin(pitch), horizontal * std::cos(yaw));
 	glm::vec3 cameraPosition = target + offset;
 	const float wallLimit = FIELD_HALF_EXTENT - CAMERA_GROUND_CLEARANCE;
 	cameraPosition.x = std::clamp(cameraPosition.x, -wallLimit, wallLimit);
@@ -49,8 +52,9 @@ static glm::vec3 sceneCameraPosition(const glm::vec3& target, float yaw, float p
 }
 
 // 카메라 위치와 목표점으로 장면의 view 행렬을 만든다.
-static glm::mat4 sceneViewMatrix(const glm::vec3& target, float yaw, float pitch) {
-	return glm::lookAt(sceneCameraPosition(target, yaw, pitch), target, glm::vec3(0.0f, 1.0f, 0.0f));
+static glm::mat4 sceneViewMatrix(const glm::vec3& target, float yaw, float pitch,
+	float distance = SCENE_CAMERA_DISTANCE) {
+	return glm::lookAt(sceneCameraPosition(target, yaw, pitch, distance), target, glm::vec3(0.0f, 1.0f, 0.0f));
 }
 
 // 화면 종횡비를 반영한 원근 투영 행렬을 만든다.

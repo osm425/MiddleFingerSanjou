@@ -226,10 +226,11 @@ void main() {
 	}
 
 	// 메시 그림자를 먼저 그리고 카메라 기준으로 조명된 모델을 그린다.
-	void draw(float aspect, float cameraYaw, float cameraPitch, const glm::vec3& cameraTarget, const glm::mat4& modelTransform) const {
+	void draw(float aspect, float cameraYaw, float cameraPitch, const glm::vec3& cameraTarget,
+		const glm::mat4& modelTransform, float cameraDistance = SCENE_CAMERA_DISTANCE) const {
 		if (!program_ || !vao_ || vertexCount_ == 0) return;
-		const glm::vec3 cameraPosition = sceneCameraPosition(cameraTarget, cameraYaw, cameraPitch);
-		const glm::mat4 view = sceneViewMatrix(cameraTarget, cameraYaw, cameraPitch);
+		const glm::vec3 cameraPosition = sceneCameraPosition(cameraTarget, cameraYaw, cameraPitch, cameraDistance);
+		const glm::mat4 view = sceneViewMatrix(cameraTarget, cameraYaw, cameraPitch, cameraDistance);
 		const glm::mat4 projection = sceneProjectionMatrix(aspect);
 		glUseProgram(program_);
 		glUniformMatrix4fv(glGetUniformLocation(program_, "uModel"), 1, GL_FALSE, glm::value_ptr(modelTransform));
@@ -367,11 +368,12 @@ void main() {
 	}
 
 	// 카메라 투영을 적용해 필드 바닥을 화면에 그린다.
-	void draw(float aspect, float cameraYaw, float cameraPitch, const glm::vec3& cameraTarget) const {
+	void draw(float aspect, float cameraYaw, float cameraPitch, const glm::vec3& cameraTarget,
+		float cameraDistance = SCENE_CAMERA_DISTANCE) const {
 		if (!program_ || !vao_) return;
 		const glm::mat4 modelTransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, FIELD_Y, 0.0f))
 			* glm::scale(glm::mat4(1.0f), glm::vec3(FIELD_HALF_EXTENT, 1.0f, FIELD_HALF_EXTENT));
-		const glm::mat4 view = sceneViewMatrix(cameraTarget, cameraYaw, cameraPitch);
+		const glm::mat4 view = sceneViewMatrix(cameraTarget, cameraYaw, cameraPitch, cameraDistance);
 		const glm::mat4 projection = sceneProjectionMatrix(aspect);
 		glUseProgram(program_);
 		glUniformMatrix4fv(glGetUniformLocation(program_, "uModel"), 1, GL_FALSE, glm::value_ptr(modelTransform));

@@ -164,7 +164,7 @@ static void renderSoundEffectSamples(VoicePlayback& playback, const App& app) {
 	float right = left;
 	if (playback.spatialized) {
 		const glm::vec3 target = app.characterPose.rootPosition;
-		const glm::vec3 listener = sceneCameraPosition(target, app.cameraYaw, app.cameraPitch);
+		const glm::vec3 listener = sceneCameraPosition(target, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 		glm::vec3 towardTarget = target - listener;
 		if (glm::length(towardTarget) < 1e-5f) towardTarget = glm::vec3(0.0f, 0.0f, -1.0f);
 		towardTarget = glm::normalize(towardTarget);
@@ -556,6 +556,20 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int) {
 	}
 }
 
+// 메인 화면에서 마우스 휠로 카메라 거리를 조절한다.
+void scrollCallback(GLFWwindow* window, double, double yOffset) {
+	App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+	if (!app || app->screen != Screen::Main || yOffset == 0.0) return;
+	const float zoomFactor = std::pow(0.88f, static_cast<float>(yOffset));
+	app->cameraDistance = std::clamp(app->cameraDistance * zoomFactor,
+		SCENE_CAMERA_MIN_DISTANCE, SCENE_CAMERA_MAX_DISTANCE);
+	const float targetY = app->characterPose.rootPosition.y;
+	const float minimumPitch = std::asin(std::clamp(
+		(FIELD_Y + CAMERA_GROUND_CLEARANCE - targetY) / app->cameraDistance,
+		-1.0f, 1.0f));
+	app->cameraPitch = std::max(app->cameraPitch, minimumPitch);
+}
+
 // 드래그 중 카메라 각도를 갱신하고 스킬 아이콘 호버 상태를 계산한다.
 void cursorPositionCallback(GLFWwindow* window, double x, double y) {
 	App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
@@ -582,7 +596,7 @@ void cursorPositionCallback(GLFWwindow* window, double x, double y) {
 	app->cameraYaw -= deltaX * 0.008f;
 	const float targetY = app->characterPose.rootPosition.y;
 	const float minimumPitch = std::asin(std::clamp(
-		(FIELD_Y + CAMERA_GROUND_CLEARANCE - targetY) / SCENE_CAMERA_DISTANCE,
+		(FIELD_Y + CAMERA_GROUND_CLEARANCE - targetY) / app->cameraDistance,
 		-1.0f, 1.0f));
 	app->cameraPitch = std::clamp(app->cameraPitch + deltaY * 0.008f, minimumPitch, 1.35f);
 	app->lastCameraDragX = designX;

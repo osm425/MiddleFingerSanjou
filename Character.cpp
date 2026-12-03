@@ -149,14 +149,14 @@ static void emitSwordSmokeParticle(App& app, const ObjModel& sword,
 // 파티클을 카메라 정면 빌보드로 그리며 장면 깊이로 캐릭터·적 뒤에 가려지게 한다.
 static void drawSwordSmokeParticles(App& app, const CharacterPose& pose, float aspect) {
 	if (app.swordSmokeParticles.empty()) return;
-	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	const glm::vec3 forward = glm::normalize(pose.rootPosition - cameraPosition);
 	glm::vec3 right = glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f));
 	if (glm::length(right) < 1e-5f) right = glm::vec3(1.0f, 0.0f, 0.0f);
 	right = glm::normalize(right);
 	const glm::vec3 up = glm::normalize(glm::cross(right, forward));
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	app.canvas.clipTo(MODEL_VIEW_RECT);
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LESS);
@@ -198,13 +198,13 @@ static void drawLaevateinnSkill6ChargeGlow(App& app, const CharacterPose& pose, 
 	const glm::vec3 bladeAxisVector = bladeTip - bladeBase;
 	if (glm::length(bladeAxisVector) < 1e-5f) return;
 	const glm::vec3 bladeAxis = glm::normalize(bladeAxisVector);
-	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	const glm::vec3 cameraForward = glm::normalize(pose.rootPosition - cameraPosition);
 	glm::vec3 cameraRight = glm::cross(cameraForward, glm::vec3(0.0f, 1.0f, 0.0f));
 	if (glm::length(cameraRight) < 1e-5f) cameraRight = glm::vec3(1.0f, 0.0f, 0.0f);
 	cameraRight = glm::normalize(cameraRight);
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	const float charge = std::log1p(9.0f * std::clamp(chargeProgress, 0.0f, 1.0f))
 		/ std::log(10.0f);
 	const float time = static_cast<float>(app.skillAnimation.elapsed);
@@ -262,13 +262,13 @@ static void drawLaevateinnSkill6FieldVfx(App& app, const CharacterPose& pose, fl
 	const glm::vec3& center, const glm::vec3& towardEnemy) {
 	const float time = static_cast<float>(app.skillAnimation.elapsed);
 	const float pulse = 0.88f + 0.12f * std::sin(time * 10.0f);
-	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+	const glm::vec3 cameraPosition = sceneCameraPosition(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	const glm::vec3 cameraForward = glm::normalize(pose.rootPosition - cameraPosition);
 	glm::vec3 cameraRight = glm::cross(cameraForward, glm::vec3(0.0f, 1.0f, 0.0f));
 	if (glm::length(cameraRight) < 1e-5f) cameraRight = glm::vec3(1.0f, 0.0f, 0.0f);
 	cameraRight = glm::normalize(cameraRight);
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	glm::vec2 centerScreen{}, radiusEdgeScreen{};
 	float centerDepth = 0.0f;
 	if (!projectToDesign(center, viewProjection, centerScreen, &centerDepth)
@@ -330,7 +330,7 @@ static void drawRightFootHexEffect(App& app, float aspect, const glm::vec3& came
 	const int alpha = static_cast<int>(150.0f * std::pow(1.0f - progress, 1.35f));
 	const glm::vec3 bottomCenter = footPosition + localYAxis * 0.02f;
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-		* sceneViewMatrix(cameraTarget, app.cameraYaw, app.cameraPitch);
+		* sceneViewMatrix(cameraTarget, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	std::vector<glm::vec2> allCorners;
 	std::vector<float> allDepths;
 	allCorners.reserve(16 * 4);
@@ -417,7 +417,7 @@ static void drawSkillSwordTrail(App& app, const CharacterPose& pose, float aspec
 	const SkillAnimationState& skill = app.skillAnimation;
 	constexpr double trailLifetime = 0.22;
 	const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+		* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 	app.canvas.clipTo(MODEL_VIEW_RECT);
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LESS);
@@ -529,10 +529,10 @@ static void drawFieldBookshelfWalls(App& app, float aspect, const glm::vec3& cam
 			* glm::rotate(glm::mat4(1.0f), quarterTurn, glm::vec3(0.0f, 1.0f, 0.0f));
 		const glm::mat4 southWall = glm::translate(glm::mat4(1.0f), glm::vec3(alongWall, shelfY, -wallOffset))
 			* glm::rotate(glm::mat4(1.0f), -quarterTurn, glm::vec3(0.0f, 1.0f, 0.0f));
-		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, eastWall);
-		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, westWall);
-		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, northWall);
-		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, southWall);
+		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, eastWall, app.cameraDistance);
+		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, westWall, app.cameraDistance);
+		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, northWall, app.cameraDistance);
+		app.bookshelf.draw(aspect, app.cameraYaw, app.cameraPitch, cameraTarget, southWall, app.cameraDistance);
 	}
 }
 
@@ -555,7 +555,7 @@ void drawMainScreen(App& app, double now) {
 		const float aspect = MODEL_VIEW_RECT.w / MODEL_VIEW_RECT.h;
 		const CharacterPose pose = animatedCharacterPose(app);
 		const CharacterRig& rig = app.characterRig;
-		app.ground.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition);
+		app.ground.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, app.cameraDistance);
 		drawFieldBookshelfWalls(app, aspect, pose.rootPosition);
 		const bool inSkillAnimation = skillAnimationActive(app);
 		const bool hurtFromAction = app.skillAnimation.enemyHurtActive
@@ -575,7 +575,7 @@ void drawMainScreen(App& app, double now) {
 			if (app.enemyYawSet) {
 				enemyTransform *= glm::rotate(glm::mat4(1.0f), app.enemyYaw, glm::vec3(0.0f, 1.0f, 0.0f));
 			}
-			enemyToDraw.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, enemyTransform);
+			enemyToDraw.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, enemyTransform, app.cameraDistance);
 		}
 		if (skillAnimationActive(app) && app.skillAnimation.swordStageAtStart == 3
 			&& app.skillAnimation.skillIndex == 5 && app.kiModel.loaded() && app.raModel.loaded()) {
@@ -596,8 +596,8 @@ void drawMainScreen(App& app, double now) {
 				* kiraRotation * glm::translate(glm::mat4(1.0f), kiAnchorOffset);
 			const glm::mat4 raTransform = glm::translate(glm::mat4(1.0f), center - glm::vec3(0.0f, separation, 0.0f))
 				* kiraRotation * glm::translate(glm::mat4(1.0f), raAnchorOffset);
-			app.kiModel.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, kiTransform);
-			app.raModel.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, raTransform);
+			app.kiModel.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, kiTransform, app.cameraDistance);
+			app.raModel.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, raTransform, app.cameraDistance);
 		}
 		const glm::mat4 characterTransform = glm::translate(glm::mat4(1.0f), pose.rootPosition)
 			* glm::rotate(glm::mat4(1.0f), pose.rootYaw, glm::vec3(0.0f, 1.0f, 0.0f));
@@ -608,7 +608,7 @@ void drawMainScreen(App& app, double now) {
 			* glm::rotate(glm::mat4(1.0f), pose.torsoRotationY, glm::vec3(0.0f, 1.0f, 0.0f))
 			* glm::rotate(glm::mat4(1.0f), pose.torsoRotationX, glm::vec3(1.0f, 0.0f, 0.0f))
 			* glm::translate(glm::mat4(1.0f), -torsoPivot);
-		app.model.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, torsoTransform);
+		app.model.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, torsoTransform, app.cameraDistance);
 		if (app.coat.loaded()) {
 			const glm::vec3 coatOffset = app.coat.scaledSourceCenter() - app.model.scaledSourceCenter()
 				+ glm::vec3(0.0f, -0.4f, -0.4f);
@@ -620,7 +620,7 @@ void drawMainScreen(App& app, double now) {
 				* glm::translate(glm::mat4(1.0f), coatOffset + capePivot)
 				* glm::rotate(glm::mat4(1.0f), capeTiltBack, glm::vec3(1.0f, 0.0f, 0.0f))
 				* glm::translate(glm::mat4(1.0f), -capePivot);
-			app.coat.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, coatTransform);
+			app.coat.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, coatTransform, app.cameraDistance);
 		}
 		// Arms follow torso rotation; legs use only the character's position and facing direction.
 		const glm::vec3 torsoForward = glm::normalize(glm::vec3(
@@ -634,8 +634,8 @@ void drawMainScreen(App& app, double now) {
 			app.limbSegments.upperOriginAnchor(), app.limbSegments.lowerOriginAnchor(), rig.upperArmWidth, torsoForward);
 		const glm::mat4 leftLowerArm = boneTransform(leftElbow, leftHandTip,
 			app.hands.upperOriginAnchor(), app.hands.lowerOriginAnchor(), rig.lowerArmWidth, torsoForward);
-		app.limbSegments.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftUpperArm);
-		app.hands.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftLowerArm);
+		app.limbSegments.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftUpperArm, app.cameraDistance);
+		app.hands.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftLowerArm, app.cameraDistance);
 		if (app.swordStage >= 0 && app.swordStage < static_cast<int>(app.swordModels.size())) {
 			const ObjModel& sword = app.swordModels[app.swordStage];
 			const bool laevateinnAnimation = skillAnimationActive(app) && app.skillAnimation.swordStageAtStart == 3;
@@ -651,7 +651,7 @@ void drawMainScreen(App& app, double now) {
 				const glm::mat4 swordTransform = handHeldSkill
 					? handSwordTransform(sword, torsoTransform, pose)
 					: backSwordTransform(sword, torsoTransform);
-				sword.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, swordTransform);
+				sword.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, swordTransform, app.cameraDistance);
 				emitSwordSmokeParticle(app, sword, swordTransform, app.swordStage);
 				const double chargeStart = app.skillAnimation.lungeDuration + 0.25;
 				const double chargeEnd = app.skillAnimation.lungeDuration + 2.0;
@@ -681,7 +681,7 @@ void drawMainScreen(App& app, double now) {
 			const ObjModel& thrownSword = app.thrownSwordModels[app.skillAnimation.thrownSwordStage];
 			if (thrownSword.loaded()) {
 				const glm::mat4 thrownTransform = thrownSkillSwordTransform(app);
-				thrownSword.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, thrownTransform);
+				thrownSword.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, thrownTransform, app.cameraDistance);
 				emitSwordSmokeParticle(app, thrownSword, thrownTransform, app.skillAnimation.thrownSwordStage);
 				if (laevateinnSkill3Throw) {
 					recordSkillSwordTrail(app, thrownSword, thrownTransform);
@@ -703,13 +703,12 @@ void drawMainScreen(App& app, double now) {
 			app.leftFoot.upperOriginAnchor(), app.leftFoot.lowerOriginAnchor(), rig.leftLowerLegWidth, characterForward);
 		const glm::mat4 rightLowerLeg = boneTransform(rightKnee, rightFootBase,
 			app.rightFoot.upperOriginAnchor(), app.rightFoot.lowerOriginAnchor(), rig.rightLowerLegWidth, characterForward);
-		app.limbSegments.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftThigh);
-		app.limbSegments.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, rightThigh);
-		app.leftFoot.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftLowerLeg);
-		app.rightFoot.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, rightLowerLeg);
+		app.limbSegments.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftThigh, app.cameraDistance);
+		app.limbSegments.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, rightThigh, app.cameraDistance);
+		app.leftFoot.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, leftLowerLeg, app.cameraDistance);
+		app.rightFoot.draw(aspect, app.cameraYaw, app.cameraPitch, pose.rootPosition, rightLowerLeg, app.cameraDistance);
 		canvas.end3D();
-		const bool rightFootEffectActionActive = app.screen == Screen::Main
-			&& skillAnimationActive(app)
+		const bool rightFootEffectActionActive = skillAnimationActive(app)
 			&& rightFootHexEffectActive(app.skillAnimation.skillIndex,
 				app.skillAnimation.swordStageAtStart, app.skillAnimation.elapsed,
 				app.skillAnimation.lungeDistance > 0.0f
@@ -717,15 +716,16 @@ void drawMainScreen(App& app, double now) {
 		const bool suppressRightFootHexEffect = skillAnimationActive(app)
 			&& rightFootHexEffectSuppressed(app.skillAnimation.skillIndex,
 				app.skillAnimation.swordStageAtStart, app.skillAnimation.elapsed);
-		if (suppressRightFootHexEffect) app.rightFootHexEffects.clear();
 		const glm::vec3 rightFootLocalLegDirection = glm::normalize(pose.rightKnee - pose.rightFootBase);
 		const bool rightFootPoseChanged = !app.hasPreviousRightFootHexPose
 			|| glm::length(pose.rightFootBase - app.previousRightFootHexLocalFootPosition) > 0.002f
 			|| glm::length(rightFootLocalLegDirection - app.previousRightFootHexLocalLegDirection) > 0.002f;
-		if (!rightFootEffectActionActive || rightFootPoseChanged) {
+		// 한 적격 동작 구간에서 한 번 생성하면, 자세가 미세하게 바뀌어도 구간이 끝날 때까지 다시 만들지 않는다.
+		if (!rightFootEffectActionActive || suppressRightFootHexEffect) {
 			app.rightFootHexStationaryTriggered = false;
 		}
-		if (rightFootEffectActionActive && !rightFootPoseChanged && !app.rightFootHexStationaryTriggered) {
+		if (app.screen == Screen::Main && rightFootEffectActionActive && !suppressRightFootHexEffect
+			&& !rightFootPoseChanged && !app.rightFootHexStationaryTriggered) {
 			if (app.rightFootHexEffects.size() >= 96) app.rightFootHexEffects.erase(app.rightFootHexEffects.begin());
 			app.rightFootHexEffects.push_back({ rightFootBase,
 				glm::normalize(glm::vec3(rightLowerLeg[0])),
@@ -771,7 +771,7 @@ void drawMainScreen(App& app, double now) {
 			const glm::vec3 slashA = slashCenter - side * 2.65f;
 			const glm::vec3 slashB = slashCenter + side * 2.65f;
 			const glm::mat4 viewProjection = sceneProjectionMatrix(aspect)
-				* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch);
+				* sceneViewMatrix(pose.rootPosition, app.cameraYaw, app.cameraPitch, app.cameraDistance);
 			glm::vec2 screenA{}, screenB{};
 			if (projectToDesign(slashA, viewProjection, screenA) && projectToDesign(slashB, viewProjection, screenB)) {
 				const float fade = 1.0f - std::clamp(static_cast<float>(app.skillAnimation.elapsed
