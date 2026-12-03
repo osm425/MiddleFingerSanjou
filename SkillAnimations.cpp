@@ -172,12 +172,12 @@ const SkillActionPose& laevateinnSlashReadyPose() {
 
 const SkillActionPose& laevateinnHighKickPose() {
 	static const SkillActionPose pose = action(0.18f, 0.58f, 0.0f, -0.08f, 2.22f,
-		-0.55f, 0.0f, 0.0f, 0.0f, 0.16f, -0.06f,0.0f, 0.0f, 1.12f,glm::vec3(0.0f,-0.5f,1.0f),1.0f);
+		-0.55f, 0.0f, 0.0f, 0.0f, 0.16f, -0.06f, 0.3f, -0.5f, 1.12f,glm::vec3(0.0f,-0.5f,1.0f),1.0f);
 	return pose;
 }
 
 const SkillActionPose& laevateinnVerticalKickPose() {
-	static const SkillActionPose pose = action(0.24f, 0.54f, 0.0f, 0.12f, 1.57f, -0.80f, 0.0f, 0.0f, 0.0f, 0.12f, -0.04f, 0.0f, 0.0f, 1.12f, glm::vec3(0.0f, -0.5f, 1.0f),1.2f);
+	static const SkillActionPose pose = action(0.24f, 0.54f, 0.0f, 0.12f, 1.57f, -0.80f, 0.0f, 0.0f, 0.0f, 0.12f, -0.03f, 0.3f, -0.2f, 1.12f, glm::vec3(0.0f, -0.5f, 1.0f),1.2f);
 	return pose;
 }
 //---
