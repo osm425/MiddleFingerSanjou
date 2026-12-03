@@ -349,6 +349,7 @@ constexpr double swordReleasePoseTransitionSeconds = 0.25;
 constexpr double unsealedSwordRecoverySeconds = 0.35;
 constexpr double laevateinnSkill6HoldBeforeSlash = 2.0;
 constexpr double laevateinnSkill6PostSlashWait = 5.0;
+constexpr float laevateinnSkill3SwordTargetBackOffset = 0.45f;
 
 // 봉인 해제 6번 스킬의 준비·손잡이 이동·던지기 전환 시각을 계산한다.
 double unsealedSwordPullbackStart() {
@@ -458,6 +459,8 @@ static void resolveActionAttack(App& app, SkillAnimationState& animation, size_t
 				towardEnemy = glm::normalize(towardEnemy);
 				app.characterPose.rootYaw = std::atan2(towardEnemy.x, towardEnemy.y);
 				animation.thrownSwordTarget = app.enemyPosition;
+				animation.thrownSwordTarget.x -= towardEnemy.x * laevateinnSkill3SwordTargetBackOffset;
+				animation.thrownSwordTarget.z -= towardEnemy.y * laevateinnSkill3SwordTargetBackOffset;
 				animation.thrownSwordTarget.y = FIELD_Y + 3.0f;
 				animation.laevateinnSkill3TargetLocked = true;
 				animation.lungeDirection = glm::vec3(towardEnemy.x, 0.0f, towardEnemy.y);
